@@ -1,0 +1,421 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        
+        <div class="card shadow">
+            <div class="card-header bg-white pt-4 px-4 pb-0 border-bottom-0">
+                <h4 class="mb-3 text-secondary">
+                    <i class="fas fa-database me-2"></i>Veritabanı Yönetimi
+                </h4>
+                <ul class="nav nav-tabs card-header-tabs" id="managementTabs" role="tablist">
+                    <li class="nav-item">
+                        <button class="nav-link active" data-bs-toggle="tab"
+                                data-bs-target="#tab-search" type="button" role="tab">
+                            Ara & Sil
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link" data-bs-toggle="tab"
+                                data-bs-target="#tab-add" type="button" role="tab">
+                            Yeni Ekle
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link" data-bs-toggle="tab"
+                                data-bs-target="#tab-json" type="button" role="tab">
+                            JSON Yükle
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="card-body p-4">
+                <div class="tab-content" id="managementTabsContent">
+
+                    {# ======================================================= #}
+                    {# 1) ARAMA & SİL #}
+                    {# ======================================================= #}
+                    <div class="tab-pane fade show active" id="tab-search" role="tabpanel">
+                        <form method="POST" class="d-flex gap-2 mb-4">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="search">
+                            <input type="text" name="search_query" class="form-control"
+                                   placeholder="Kelime veya kök ara...">
+                            <button class="btn btn-primary" type="submit">Ara</button>
+                        </form>
+
+                        {% if search_results %}
+                            <div class="table-responsive">
+                                <table class="table table-hover">
+                                    <thead class="table-light">
+                                    <tr>
+                                        <th>Koleksiyon</th>
+                                        <th>Veri Özeti</th>
+                                        <th class="text-end">İşlem</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    {% for item in search_results %}
+                                        <tr>
+                                            <td><span class="badge bg-secondary">{{ item.collection }}</span></td>
+                                            <td>{{ item.summary }}</td>
+                                            <td class="text-end">
+                                                <form method="POST" class="d-inline"
+                                                      onsubmit="return confirm('Bu kaydı silmek istediğine emin misin?');">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="action" value="delete">
+                                                    <input type="hidden" name="collection" value="{{ item.collection }}">
+                                                    <input type="hidden" name="item_id" value="{{ item.id }}">
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                        <i class="fas fa-trash"></i>
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <p class="text-muted text-center py-3">
+                                Arama sonucu yok. Yukarıdan arama yapabilirsiniz.
+                            </p>
+                        {% endif %}
+                    </div>
+
+                    {# ======================================================= #}
+                    {# 2) YENİ EKLE (TEK JSON TEXTAREA TÜM KOLEKSİYONLAR İÇİN) #}
+                    {# ======================================================= #}
+                    <div class="tab-pane fade" id="tab-add" role="tabpanel">
+
+                        <div class="mb-4">
+                            <label class="form-label fw-bold">Hangi Koleksiyona Veri Ekleyeceksin?</label>
+                            <select id="collectionSelector" class="form-select" onchange="toggleFormFields()">
+                                <option value="" disabled selected>-- Lütfen Seçiniz --</option>
+
+                                <optgroup label="Temel Kelimeler">
+                                    <option value="words">Ana Sözlük (words)</option>
+                                    <option value="verb_roots">Fiil Kökleri (verb_roots)</option>
+                                    <option value="noun_roots">İsim Kökleri (noun_roots)</option>
+                                    <option value="turkish_irregular_roots">Türkçe Düzensiz Kökler (turkish_irregular_roots)</option>
+                                </optgroup>
+
+                                <optgroup label="İngilizce Dilbilgisi & N-Gram">
+                                    <option value="irregular_verbs">Düzensiz Fiiller (irregular_verbs)</option>
+                                    <option value="auxiliary_verbs">Yardımcı Fiiller (auxiliary_verbs)</option>
+                                    <option value="article_rules">Article Kuralları (article_rules)</option>
+                                    <option value="grammar_rules">Dilbilgisi Kuralları (grammar_rules)</option>
+                                    <option value="ngrams">N-Grams (ngrams)</option>
+                                    <option value="semantic_rules">Anlam Kuralları (semantic_rules)</option>
+                                    <option value="collocations">Eşdizimler (collocations)</option>
+                                </optgroup>
+
+                                <optgroup label="Türkçe Ekler">
+                                    <option value="tense_suffixes">Zaman Ekleri (tense_suffixes)</option>
+                                    <option value="person_suffixes">Kişi Ekleri (person_suffixes)</option>
+                                    <option value="case_suffixes">Hal Ekleri (case_suffixes)</option>
+                                    <option value="possessive_suffixes">İyelik Ekleri (possessive_suffixes)</option>
+                                    <option value="plural_suffixes">Çoğul Ekleri (plural_suffixes)</option>
+                                    <option value="negation_suffixes">Olumsuzluk Ekleri (negation_suffixes)</option>
+                                    <option value="copula_suffixes">Ek-Fiil (copula_suffixes)</option>
+                                </optgroup>
+
+                                <optgroup label="İstisnalar / Diğer">
+                                    <option value="aorist_irregular_verbs">Geniş Zaman İstisnaları (aorist_irregular_verbs)</option>
+                                    <option value="vowel_harmony_exceptions">Ünlü Uyumu İstisnaları (vowel_harmony_exceptions)</option>
+                                    <option value="consonant_mutation_exceptions">Ünsüz Değişimi İstisnaları (consonant_mutation_exceptions)</option>
+                                    <option value="vowel_drop_words">Ünlü Düşmesi Kelimeleri (vowel_drop_words)</option>
+                                    <option value="buffer_consonant_exceptions">Kaynaştırma İstisnaları (buffer_consonant_exceptions)</option>
+                                    <option value="question_particles">Soru Ekleri (question_particles)</option>
+                                    <option value="postpositions">Edatlar (postpositions)</option>
+                                    <option value="conjunctions">Bağlaçlar (conjunctions)</option>
+                                    <option value="phonology_rules">Fonoloji Kuralları (phonology_rules)</option>
+                                </optgroup>
+                            </select>
+                        </div>
+
+                        {# Seçilen koleksiyon için örnek JSON kutusu #}
+                        <div id="collectionExampleWrapper" class="mb-4 d-none">
+                            <label class="form-label fw-bold">Örnek Kayıt</label>
+                            <pre id="collectionExample" class="example-json p-3 small"></pre>
+                        </div>
+
+                        <form method="POST">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="add_single">
+                            <input type="hidden" id="selected_collection" name="target_collection" value="">
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">JSON Doküman</label>
+                                <textarea id="raw_json" name="raw_json" class="form-control" rows="10"
+                                          placeholder='{"field": "value", "field2": 123}'></textarea>
+                                <div class="form-text">
+                                    Seçtiğin koleksiyon için yukarıdaki <strong>Örnek Kayıt</strong> formatını kullan.
+                                    Tek bir kayıt için <code>{ ... }</code> şeklinde JSON gir.
+                                </div>
+                            </div>
+
+                            <div class="mt-4">
+                                <button type="submit" class="btn btn-success w-100">
+                                    <i class="fas fa-save"></i> Veritabanına Kaydet
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    {# ======================================================= #}
+                    {# 3) JSON YÜKLE (TOPLU) #}
+                    {# ======================================================= #}
+                    <div class="tab-pane fade" id="tab-json" role="tabpanel">
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            Yüklenen dosya <strong>liste [...]</strong> formatında JSON olmalıdır.
+                        </div>
+
+                        <form method="POST" enctype="multipart/form-data"
+                              class="text-center p-4 border rounded dashed-border">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="upload_json">
+
+                            <div class="mb-4 text-start">
+                                <label class="form-label fw-bold">Hedef Koleksiyonu Seçin:</label>
+                                <select name="target_collection" class="form-select" required>
+                                    <option value="" selected disabled>-- Koleksiyon Seçin --</option>
+                                    <optgroup label="Temel Veriler">
+                                        <option value="words">words</option>
+                                        <option value="collocations">collocations</option>
+                                        <option value="semantic_rules">semantic_rules</option>
+                                        <option value="ngrams">ngrams</option>
+                                        <option value="grammar_rules">grammar_rules</option>
+                                    </optgroup>
+                                    <optgroup label="Morfoloji">
+                                        <option value="verb_roots">verb_roots</option>
+                                        <option value="noun_roots">noun_roots</option>
+                                        <option value="turkish_irregular_roots">turkish_irregular_roots</option>
+                                    </optgroup>
+                                    <optgroup label="İngilizce Gramer">
+                                        <option value="irregular_verbs">irregular_verbs</option>
+                                        <option value="auxiliary_verbs">auxiliary_verbs</option>
+                                        <option value="article_rules">article_rules</option>
+                                    </optgroup>
+                                    <optgroup label="Türkçe Ekler">
+                                        <option value="tense_suffixes">tense_suffixes</option>
+                                        <option value="person_suffixes">person_suffixes</option>
+                                        <option value="case_suffixes">case_suffixes</option>
+                                        <option value="possessive_suffixes">possessive_suffixes</option>
+                                        <option value="plural_suffixes">plural_suffixes</option>
+                                        <option value="negation_suffixes">negation_suffixes</option>
+                                        <option value="copula_suffixes">copula_suffixes</option>
+                                    </optgroup>
+                                    <optgroup label="İstisnalar / Diğer">
+                                        <option value="aorist_irregular_verbs">aorist_irregular_verbs</option>
+                                        <option value="vowel_harmony_exceptions">vowel_harmony_exceptions</option>
+                                        <option value="consonant_mutation_exceptions">consonant_mutation_exceptions</option>
+                                        <option value="vowel_drop_words">vowel_drop_words</option>
+                                        <option value="buffer_consonant_exceptions">buffer_consonant_exceptions</option>
+                                        <option value="question_particles">question_particles</option>
+                                        <option value="postpositions">postpositions</option>
+                                        <option value="conjunctions">conjunctions</option>
+                                        <option value="phonology_rules">phonology_rules</option>
+                                    </optgroup>
+                                </select>
+                            </div>
+
+                            <div class="mb-4">
+                                <input class="form-control" type="file" name="json_file"
+                                       accept=".json" required>
+                            </div>
+
+                            <button type="submit" class="btn btn-dark px-5">
+                                Yüklemeyi Başlat
+                            </button>
+                        </form>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const collectionExamples = {
+    "words": `{
+  "tr": "gel",
+  "tr_ascii": "gel",
+  "meanings": [{
+    "en": "come",
+    "pos": "verb",
+    "frequency": 1,
+    "semantic_class": "motion",
+    "domain": ["daily"]
+  }]
+}`,
+    "verb_roots": `{
+  "tr": "gel",
+  "en": "come",
+  "type": "regular",
+  "category": "motion"
+}`,
+    "noun_roots": `{
+  "tr": "kitap",
+  "en": "book",
+  "en_plural": "books",
+  "category": "object",
+  "vowel_type": "back"
+}`,
+    "turkish_irregular_roots": `{
+  "tr": "git",
+  "en": "go",
+  "type": "aorist_irregular"
+}`,
+    "irregular_verbs": `{
+  "base": "go",
+  "past": "went",
+  "past_participle": "gone",
+  "present_participle": "going"
+}`,
+    "collocations": `{
+  "word1": "yuz",
+  "word2": "yika",
+  "pattern": "NOUN + VERB",
+  "frequency": 3200,
+  "strength": 0.92,
+  "meaning_hint": {"yuz":"face","yika":"wash"},
+  "example_tr": "Yüzünü yıka",
+  "example_en": "Wash your face."
+}`,
+    "tense_suffixes": `{
+  "tense": "present_continuous",
+  "suffix": "iyor",
+  "description": "Şimdiki zaman"
+}`,
+    "case_suffixes": `{
+  "case": "dative",
+  "suffixes": ["a", "e"],
+  "english_prep": "to"
+}`,
+    "possessive_suffixes": `{
+  "person": "1sg",
+  "suffixes": ["m", "im", "um"],
+  "english": "my"
+}`,
+    "plural_suffixes": `{
+  "suffixes": ["ler", "lar"],
+  "english_suffix": "s"
+}`,
+    "person_suffixes": `{
+  "person": "1sg",
+  "suffixes": ["im"],
+  "english_pronoun": "I"
+}`,
+    "negation_suffixes": `{
+  "tag": "verb_negation",
+  "suffixes": ["ma", "me"],
+  "description": "Fiil olumsuzu"
+}`,
+    "copula_suffixes": `{
+  "tense": "present",
+  "suffixes": ["dir", "dır", "dur", "dür"],
+  "description": "Ek fiil geniş zaman"
+}`,
+    "semantic_rules": `{
+  "id": "sov_to_svo",
+  "pattern": "PRONOUN + NOUN + VERB",
+  "description": "Türkçe SOV cümleyi İngilizce SVO'ya yeniden sırala"
+}`,
+    "ngrams": `{
+  "n": 2,
+  "context": ["go", "to"],
+  "next_token": "school",
+  "prob": 0.23
+}`,
+    "grammar_rules": `{
+  "id": "subject_verb_agreement",
+  "language": "en",
+  "description": "3. tekil şahıs -s eki"
+}`,
+    "auxiliary_verbs": `{
+  "base": "be",
+  "forms": ["am", "is", "are", "was", "were"]
+}`,
+    "article_rules": `{
+  "id": "a_an_rule",
+  "pattern": "indefinite_article",
+  "description": "Sesli harfle başlayan kelimelerde 'an', diğerlerinde 'a'"
+}`,
+    "aorist_irregular_verbs": `{
+  "tr": "git",
+  "stem": "gid",
+  "aorist_suffix": "er"
+}`,
+    "vowel_harmony_exceptions": `{
+  "tr": "kalp",
+  "note": "Ünlü uyumu istisnası"
+}`,
+    "consonant_mutation_exceptions": `{
+  "tr": "kitap",
+  "mutated": "kitab",
+  "note": "p -> b"
+}`,
+    "vowel_drop_words": `{
+  "tr": "burun",
+  "stem": "burn",
+  "note": "ünlü düşmesi"
+}`,
+    "buffer_consonant_exceptions": `{
+  "tr": "su",
+  "buffer": "y",
+  "note": "suya"
+}`,
+    "question_particles": `{
+  "particle": "mi",
+  "variants": ["mi", "mı", "mu", "mü"]
+}`,
+    "postpositions": `{
+  "tr": "için",
+  "english": "for",
+  "type": "postposition"
+}`,
+    "conjunctions": `{
+  "tr": "ve",
+  "english": "and",
+  "type": "coordinating"
+}`,
+    "phonology_rules": `{
+  "id": "consonant_softening",
+  "pattern": "p-t-k-ç -> b-d-g-c",
+  "description": "son sessiz yumuşaması"
+}`
+};
+
+function toggleFormFields() {
+    const selector = document.getElementById('collectionSelector');
+    const selectedValue = selector.value;
+    const hiddenInput = document.getElementById('selected_collection');
+    const exampleWrapper = document.getElementById('collectionExampleWrapper');
+    const examplePre = document.getElementById('collectionExample');
+    const jsonTextarea = document.getElementById('raw_json');
+
+    hiddenInput.value = selectedValue || "";
+
+    if (collectionExamples[selectedValue]) {
+        const example = collectionExamples[selectedValue];
+        exampleWrapper.classList.remove('d-none');
+        examplePre.textContent = example;
+
+        // ÖNEMLİ: Koleksiyon her değiştiğinde textarea'yı yeni örnekle güncelle
+        jsonTextarea.value = example;
+    } else {
+        exampleWrapper.classList.add('d-none');
+        examplePre.textContent = "";
+        jsonTextarea.value = "";
+    }
+}
+</script>
+{% endblock %}
