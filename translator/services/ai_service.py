@@ -78,9 +78,6 @@ class AIModelService:
             self.model = None
             return
 
-        # Dosya kontrollerinden sonra devam et
-        if self.tokenizer is None and self.model is None:
-            return  # Dosyalar eksikse yükleme yapma
         
         try:
             # Burada relative/absolute farkını ortadan kaldırmak için string veriyoruz
@@ -193,24 +190,35 @@ class AIModelService:
             inputs = {k: v.to(self.device) for k, v in inputs.items()}
 
             with torch.no_grad():
-                outputs = self.model.generate(
+                gen = self.model.generate(
                     **inputs,
                     max_length=256,
                     num_beams=4,
-                    num_return_sequences=3,
+                    num_return_sequences=2,
                     early_stopping=True,
+                    return_dict_in_generate=True,
+                    output_scores=True,
                 )
 
+            sequences = gen.sequences                      # (k, seq_len)
+            scores = gen.sequences_scores                  # (k,)  log-score (beam score)
+
+            # Skorları yüzdeye çevir (aynı batch içindeki adaylar arasında göreli)
+            probs = torch.softmax(scores, dim=0) * 100.0
+
             candidates = []
-            for seq in outputs:
-                t = self.tokenizer.decode(seq, skip_special_tokens=True)
-                candidates.append({"text": t, "score": 0.0})
+            for seq, p in zip(sequences, probs):
+                t = self.tokenizer.decode(seq, skip_special_tokens=True).strip()
+                candidates.append({"text": t, "score": float(p)})
+
+            # (İsteğe bağlı) yüksek skorlu en üstte garanti olsun
+            candidates.sort(key=lambda x: x["score"], reverse=True)
 
             main_translation = candidates[0]["text"] if candidates else ""
 
             return {
                 "translation": main_translation,
-                "details": None,
+                "details": {"source": "AI Model"},
                 "candidates": candidates,
             }
 
