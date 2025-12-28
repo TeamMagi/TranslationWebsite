@@ -1,0 +1,15 @@
+# Web framework
+Django>=4.2,<5.0
+
+# MongoDB
+pymongo[srv]>=4.6,<5.0
+
+# Prolog bridge
+pyswip>=0.2.11
+
+# AI model (MarianMT / Transformers)
+transformers>=4.36,<5.0
+torch>=2.1,<3.0
+sentencepiece>=0.1.99
+safetensors>=0.4.0
+sacremoses>=0.1.1
