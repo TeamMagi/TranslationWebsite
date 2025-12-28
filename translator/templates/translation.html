@@ -36,6 +36,11 @@
                     </div>
                     <div class="card-body p-4">
                         {% if result %}
+
+                            {% if engine_message %}
+                                <div class="text-muted small mb-2">{{ engine_message }}</div>
+                            {% endif %}
+
                             <div class="mb-4">
                                 <h4 class="text-success fw-bold">{{ result.translation }}</h4>
                             </div>
