@@ -78,9 +78,6 @@ class AIModelService:
             self.model = None
             return
 
-        # Dosya kontrollerinden sonra devam et
-        if self.tokenizer is None and self.model is None:
-            return  # Dosyalar eksikse yükleme yapma
         
         try:
             # Burada relative/absolute farkını ortadan kaldırmak için string veriyoruz
@@ -210,7 +207,7 @@ class AIModelService:
 
             return {
                 "translation": main_translation,
-                "details": None,
+                "details": {"source": "AI Model"},
                 "candidates": candidates,
             }
 
