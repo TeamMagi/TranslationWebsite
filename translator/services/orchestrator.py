@@ -1,143 +1,154 @@
-# translator/services/orchestrator.py
+# Dosya Yolu: translator/services/orchestrator.py
 
 import logging
+import re
+import sys
+
+# --- BEKÇİ MODÜLÜNÜ ÇAĞIRIYORUZ ---
+try:
+    from translator.services.mongo_duzeltici import MongoDenetleyici
+except ImportError:
+    MongoDenetleyici = None
 
 logger = logging.getLogger(__name__)
 
-
 class TranslatorEngine:
     """
-    Hibrit orchestrator:
-      1) Önce Prolog (kural tabanlı) çeviri denenir.
-      2) Prolog tatmin edici bir sonuç veremezse AI modele düşülür.
-      
-    MongoDB entegrasyonu:
-      - PrologService'e mongo_api modülü geçirilir
-      - Başlangıçta MongoDB'den veri çekilir ve Prolog KB'ye yüklenir
+    Hibrit Çeviri Motoru:
+      1. ADIM: Yazım Denetimi (Bekçi) -> Hatalı kelimeleri düzeltir.
+      2. ADIM: Prolog (Kural Tabanlı) -> Gramer analizi yapar.
+      3. ADIM: AI Model (MarianMT) -> Kalanları halleder.
     """
-
     _instance = None
 
-    def __init__(self, mongo_api=None) -> None:
-        """
-        Args:
-            mongo_api: mongo_api modülü (MongoDB bağlantısı için)
-        """
-        logger.info("=" * 70)
-        logger.info("⚙️  HİBRİT ÇEVİRİ MOTORU BAŞLATILIYOR")
-        logger.info("=" * 70)
+    def __init__(self, mongo_api=None):
+        logger.info("=" * 60)
+        logger.info("⚙️  HİBRİT MOTOR BAŞLATILIYOR")
+        logger.info("=" * 60)
         
-        # Servisleri import et
+        # 1. BEKÇİYİ (Düzelticiyi) Başlat
+        self.corrector = None
+        if MongoDenetleyici:
+            try:
+                self.corrector = MongoDenetleyici() # Veritabanını RAM'e yükler
+                logger.info("✓ Bekçi (Spell Checker) devrede.")
+            except Exception as e:
+                logger.warning(f"⚠ Bekçi başlatılamadı: {e}")
+        
+        # 2. Diğer Servisleri Yükle
         try:
             from .prolog_service import PrologService
             from .ai_service import AIModelService
         except ImportError:
-            # Relative import başarısızsa absolute dene
             from translator.services.prolog_service import PrologService
             from translator.services.ai_service import AIModelService
-        
-        # MongoDB bağlantısını Prolog'a geç
-        logger.info("\n[1/2] Prolog katmanı başlatılıyor...")
+
+        logger.info("✓ Prolog servisi yükleniyor...")
         self.prolog = PrologService(mongo_api=mongo_api)
         
-        logger.info("\n[2/2] AI katmanı başlatılıyor...")
+        logger.info("✓ AI servisi yükleniyor...")
         self.ai = AIModelService()
         
-        logger.info("\n✓ Hibrit motor hazır!")
-        logger.info("=" * 70 + "\n")
+        logger.info("✅ SİSTEM HAZIR!\n")
 
     @classmethod
-    def get_instance(cls, mongo_api=None) -> "TranslatorEngine":
-        """
-        Singleton pattern - Motor sadece bir kez başlatılır.
-        """
+    def get_instance(cls, mongo_api=None):
         if cls._instance is None:
             cls._instance = cls(mongo_api=mongo_api)
         return cls._instance
 
-    # -------------------------------------------------------------- #
-    # Dışarıdan çağrılan asıl fonksiyon
-    # -------------------------------------------------------------- #
-    def translate(self, text: str):
+    def _apply_spell_check(self, text: str) -> str:
         """
-        Hibrit çeviri yapar:
-        1. Önce Prolog dener
-        2. Başarısızsa AI'ya düşer
-        
-        Returns:
-            dict: {
-                "translation": str,
-                "details": dict | None,
-                "candidates": list | None
-            }
+        Cümleyi kelimelere böler, hatalı olanları %85+ benzerlik varsa düzeltir.
+        Noktalama işaretlerini korur.
         """
-        text = (text or "").strip()
-        if not text:
-            return {"translation": "", "details": None, "candidates": None}
-
-        logger.info(f"\n{'='*70}")
-        logger.info(f"Çeviri İsteği: '{text}'")
-        logger.info(f"{'='*70}")
-
-        # 1) Prolog katmanı
-        logger.info("[Katman 1] Prolog deniyor...")
-        prolog_result = self.prolog.translate(text)
+        if not self.corrector: return text
         
-        if prolog_result and prolog_result.get("translation"):
-            tr = str(prolog_result["translation"])
-            # Prolog'tan gelen "başarısız" tipinde mesajları ele
-            if "başarısız" not in tr.lower() and "yapılamadı" not in tr.lower():
-                logger.info(f"✓ Prolog sonucu kullanıldı: '{tr}'")
-                return prolog_result
+        # Regex ile kelimeleri ve noktalama işaretlerini ayır
+        # Örn: "ben, gelyorum." -> ['ben', ',', ' ', 'gelyorum', '.']
+        tokens = re.findall(r"\w+|[^\w\s]", text, re.UNICODE)
+        
+        corrected_tokens = []
+        changed = False
+        log_msg = []
+
+        for token in tokens:
+            # Sadece harf ise denetle, noktalama ise geç
+            if token.isalnum() and not token.isdigit():
+                durum, sonuc, oran = self.corrector.denetle(token)
+                
+                # OTOMATİK DÜZELTME EŞİĞİ: %85
+                if durum == "ONERI" and oran >= 85:
+                    corrected_tokens.append(sonuc)
+                    if token != sonuc:
+                        changed = True
+                        log_msg.append(f"'{token}'->'{sonuc}'")
+                else:
+                    # Bilinmiyorsa veya doğruysa elleme
+                    corrected_tokens.append(token)
             else:
-                logger.info(f"⚠ Prolog başarısız mesaj döndü: '{tr}'")
-        else:
-            logger.info("⚠ Prolog çözüm bulamadı")
-
-        # 2) AI katmanı
-        logger.info("[Katman 2] AI modele düşülüyor...")
-        ai_result = self.ai.translate(text)
+                corrected_tokens.append(token)
         
-        if ai_result and ai_result.get("translation"):
-            logger.info(f"✓ AI sonucu kullanıldı: '{ai_result['translation']}'")
-            return ai_result
-        else:
-            logger.warning("⚠ AI de sonuç üretemedi")
+        # Cümleyi tekrar birleştir
+        new_text = " ".join(corrected_tokens)
+        # Noktalama işaretlerinin önündeki gereksiz boşlukları sil (örn: "geliyorum .")
+        new_text = re.sub(r'\s+([.,!?;:])', r'\1', new_text)
 
-        # 3) Her iki katman da başarısız
-        logger.warning("❌ Hiçbir katmandan geçerli sonuç alınamadı.")
-        return {
-            "translation": "Çeviri yapılamadı. Lütfen daha basit bir cümle deneyin.",
-            "details": {"error": "Tüm katmanlar başarısız"},
-            "candidates": None,
-        }
+        if changed:
+            logger.info(f"✨ [BEKÇİ DÜZELTTİ]: {', '.join(log_msg)}")
+            return new_text
+        
+        return text
 
-    # -------------------------------------------------------------- #
-    # Debug/İstatistik Fonksiyonları
-    # -------------------------------------------------------------- #
+    def translate(self, text: str):
+        text = (text or "").strip()
+        if not text: return {"translation": ""}
+        
+        logger.info(f"\n📥 GİRİŞ: {text}")
+        
+        # --- ADIM 0: Önce Bekçi Kontrol Etisin ---
+        clean_text = self._apply_spell_check(text)
+        
+        if clean_text != text:
+            logger.info(f"🔄 TEMİZLENMİŞ HALİ: {clean_text}")
+
+        # --- ADIM 1: Prolog ---
+        prolog_res = self.prolog.translate(clean_text)
+        # Eğer prolog başarılıysa (içinde 'başarısız' yazmıyorsa) döndür
+        if prolog_res and "başarısız" not in str(prolog_res.get("translation", "")).lower():
+            logger.info(f"🏆 PROLOG ÇÖZDÜ: {prolog_res['translation']}")
+            # Detaylara düzeltilmiş metni ekleyelim
+            if not prolog_res.get("details"): prolog_res["details"] = {}
+            prolog_res["details"]["corrected_input"] = clean_text
+            return prolog_res
+
+        # --- ADIM 2: AI ---
+        ai_res = self.ai.translate(clean_text)
+        if ai_res:
+            logger.info(f"🤖 AI ÇÖZDÜ: {ai_res['translation']}")
+            if not ai_res.get("details"): ai_res["details"] = {}
+            ai_res["details"]["corrected_input"] = clean_text
+            return ai_res
+
+        return {"translation": "Çeviri yapılamadı."}
+    
+    # İstatistik ve Reload fonksiyonları
     def get_statistics(self):
-        """
-        Motor istatistiklerini döndürür (debug için).
-        """
         stats = {
             "prolog_loaded": self.prolog.loaded,
             "ai_loaded": (self.ai.model is not None),
+            "spell_checker_active": (self.corrector is not None)
         }
-        
         if self.prolog.loaded:
             stats["prolog_facts"] = self.prolog.get_statistics()
-        
         return stats
 
     def reload_data(self, mongo_api):
-        """
-        MongoDB verilerini yeniden yükler (veri güncellendiğinde).
-        """
-        logger.info("Veriler yeniden yükleniyor...")
+        logger.info("Veriler tazeleniyor...")
         try:
             from .prolog_service import PrologService
         except ImportError:
             from translator.services.prolog_service import PrologService
-        
         self.prolog = PrologService(mongo_api=mongo_api)
-        logger.info("✓ Veriler yeniden yüklendi")
+        if self.corrector: self.corrector.verileri_yukle()
+        logger.info("✓ Sistem tazelendi.")
