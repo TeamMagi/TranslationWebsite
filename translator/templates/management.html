@@ -86,7 +86,7 @@
                     </div>
 
                     {# ======================================================= #}
-                    {# 2) YENİ EKLE (TEK JSON TEXTAREA TÜM KOLEKSİYONLAR İÇİN) #}
+                    {# 2) YENİ EKLE (DİNAMİK FORM ALANLARI) #}
                     {# ======================================================= #}
                     <div class="tab-pane fade" id="tab-add" role="tabpanel">
 
@@ -136,28 +136,26 @@
                             </select>
                         </div>
 
-                        {# Seçilen koleksiyon için örnek JSON kutusu #}
-                        <div id="collectionExampleWrapper" class="mb-4 d-none">
-                            <label class="form-label fw-bold">Örnek Kayıt</label>
-                            <pre id="collectionExample" class="example-json p-3 small"></pre>
-                        </div>
-
-                        <form method="POST">
+                        <form method="POST" id="dynamicForm">
                             {% csrf_token %}
                             <input type="hidden" name="action" value="add_single">
                             <input type="hidden" id="selected_collection" name="target_collection" value="">
 
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">JSON Doküman</label>
-                                <textarea id="raw_json" name="raw_json" class="form-control" rows="10"
-                                          placeholder='{"field": "value", "field2": 123}'></textarea>
-                                <div class="form-text">
-                                    Seçtiğin koleksiyon için yukarıdaki <strong>Örnek Kayıt</strong> formatını kullan.
-                                    Tek bir kayıt için <code>{ ... }</code> şeklinde JSON gir.
+                            {# --- YENİ YERİ: JSON ÖRNEK KUTUSU (INPUTLARIN ÜSTÜNDE) --- #}
+                            <div id="jsonExampleBox" class="alert alert-info mb-4 d-none">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="alert-heading mb-0 text-dark">
+                                        <i class="fas fa-code me-2"></i>Bu Koleksiyon İçin Örnek JSON Yapısı
+                                    </h6>
                                 </div>
+                                <pre class="bg-white p-3 rounded border mb-0" id="jsonExampleContent" style="font-size: 0.85rem; color: #d63384; font-weight: 600;"></pre>
                             </div>
+                            {# --------------------------------------------- #}
 
-                            <div class="mt-4">
+                            {# Dinamik form alanları buraya eklenecek #}
+                            <div id="formFieldsContainer"></div>
+
+                            <div class="mt-4 d-none" id="submitButton">
                                 <button type="submit" class="btn btn-success w-100">
                                     <i class="fas fa-save"></i> Veritabanına Kaydet
                                 </button>
@@ -244,177 +242,739 @@
 
 {% block extra_scripts %}
 <script>
-const collectionExamples = {
-    "words": `{
-  "tr": "gel",
-  "tr_ascii": "gel",
-  "meanings": [{
-    "en": "come",
-    "pos": "verb",
-    "frequency": 1,
-    "semantic_class": "motion",
-    "domain": ["daily"]
-  }]
-}`,
-    "verb_roots": `{
-  "tr": "gel",
-  "en": "come",
-  "type": "regular",
-  "category": "motion"
-}`,
-    "noun_roots": `{
-  "tr": "kitap",
-  "en": "book",
-  "en_plural": "books",
-  "category": "object",
-  "vowel_type": "back"
-}`,
-    "turkish_irregular_roots": `{
-  "tr": "git",
-  "en": "go",
-  "type": "aorist_irregular"
-}`,
-    "irregular_verbs": `{
-  "base": "go",
-  "past": "went",
-  "past_participle": "gone",
-  "present_participle": "going"
-}`,
-    "collocations": `{
-  "word1": "yuz",
-  "word2": "yika",
-  "pattern": "NOUN + VERB",
-  "frequency": 3200,
-  "strength": 0.92,
-  "meaning_hint": {"yuz":"face","yika":"wash"},
-  "example_tr": "Yüzünü yıka",
-  "example_en": "Wash your face."
-}`,
-    "tense_suffixes": `{
-  "tense": "present_continuous",
-  "suffix": "iyor",
-  "description": "Şimdiki zaman"
-}`,
-    "case_suffixes": `{
-  "case": "dative",
-  "suffixes": ["a", "e"],
-  "english_prep": "to"
-}`,
-    "possessive_suffixes": `{
-  "person": "1sg",
-  "suffixes": ["m", "im", "um"],
-  "english": "my"
-}`,
-    "plural_suffixes": `{
-  "suffixes": ["ler", "lar"],
-  "english_suffix": "s"
-}`,
-    "person_suffixes": `{
-  "person": "1sg",
-  "suffixes": ["im"],
-  "english_pronoun": "I"
-}`,
-    "negation_suffixes": `{
-  "tag": "verb_negation",
-  "suffixes": ["ma", "me"],
-  "description": "Fiil olumsuzu"
-}`,
-    "copula_suffixes": `{
-  "tense": "present",
-  "suffixes": ["dir", "dır", "dur", "dür"],
-  "description": "Ek fiil geniş zaman"
-}`,
-    "semantic_rules": `{
-  "id": "sov_to_svo",
-  "pattern": "PRONOUN + NOUN + VERB",
-  "description": "Türkçe SOV cümleyi İngilizce SVO'ya yeniden sırala"
-}`,
-    "ngrams": `{
-  "n": 2,
-  "context": ["go", "to"],
-  "next_token": "school",
-  "prob": 0.23
-}`,
-    "grammar_rules": `{
-  "id": "subject_verb_agreement",
-  "language": "en",
-  "description": "3. tekil şahıs -s eki"
-}`,
-    "auxiliary_verbs": `{
-  "base": "be",
-  "forms": ["am", "is", "are", "was", "were"]
-}`,
-    "article_rules": `{
-  "id": "a_an_rule",
-  "pattern": "indefinite_article",
-  "description": "Sesli harfle başlayan kelimelerde 'an', diğerlerinde 'a'"
-}`,
-    "aorist_irregular_verbs": `{
-  "tr": "git",
-  "stem": "gid",
-  "aorist_suffix": "er"
-}`,
-    "vowel_harmony_exceptions": `{
-  "tr": "kalp",
-  "note": "Ünlü uyumu istisnası"
-}`,
-    "consonant_mutation_exceptions": `{
-  "tr": "kitap",
-  "mutated": "kitab",
-  "note": "p -> b"
-}`,
-    "vowel_drop_words": `{
-  "tr": "burun",
-  "stem": "burn",
-  "note": "ünlü düşmesi"
-}`,
-    "buffer_consonant_exceptions": `{
-  "tr": "su",
-  "buffer": "y",
-  "note": "suya"
-}`,
-    "question_particles": `{
-  "particle": "mi",
-  "variants": ["mi", "mı", "mu", "mü"]
-}`,
-    "postpositions": `{
-  "tr": "için",
-  "english": "for",
-  "type": "postposition"
-}`,
-    "conjunctions": `{
-  "tr": "ve",
-  "english": "and",
-  "type": "coordinating"
-}`,
-    "phonology_rules": `{
-  "id": "consonant_softening",
-  "pattern": "p-t-k-ç -> b-d-g-c",
-  "description": "son sessiz yumuşaması"
-}`
+// Her koleksiyon için form alanı şablonları
+const formTemplates = {
+    "words": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Türkçe Kelime <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="gel" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Türkçe (ASCII) <span class="text-danger">*</span></label>
+                <input type="text" name="tr_ascii" class="form-control" placeholder="gel" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">İngilizce Anlamı <span class="text-danger">*</span></label>
+                <input type="text" name="en" class="form-control" placeholder="come" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kelime Türü (POS) <span class="text-danger">*</span></label>
+                <select name="pos" class="form-select" required>
+                    <option value="">-- Seçiniz --</option>
+                    <option value="verb">Fiil (verb)</option>
+                    <option value="noun">İsim (noun)</option>
+                    <option value="adjective">Sıfat (adjective)</option>
+                    <option value="adverb">Zarf (adverb)</option>
+                    <option value="pronoun">Zamir (pronoun)</option>
+                    <option value="preposition">Edat (preposition)</option>
+                    <option value="conjunction">Bağlaç (conjunction)</option>
+                    <option value="interjection">Ünlem (interjection)</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Frekans</label>
+                <input type="number" name="frequency" class="form-control" placeholder="1" value="1">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Anlamsal Sınıf</label>
+                <input type="text" name="semantic_class" class="form-control" placeholder="motion">
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Alan (Virgülle ayırarak)</label>
+                <input type="text" name="domain" class="form-control" placeholder="daily, common">
+                <small class="text-muted">Örnek: daily, common, technical</small>
+            </div>
+        </div>
+    `,
+    
+    "verb_roots": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Türkçe Kök <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="gel" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">İngilizce Anlamı <span class="text-danger">*</span></label>
+                <input type="text" name="en" class="form-control" placeholder="come" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Tip</label>
+                <select name="type" class="form-select">
+                    <option value="regular">Düzenli (regular)</option>
+                    <option value="irregular">Düzensiz (irregular)</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kategori</label>
+                <input type="text" name="category" class="form-control" placeholder="motion">
+            </div>
+        </div>
+    `,
+    
+    "noun_roots": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Türkçe Kök <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="kitap" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">İngilizce (Tekil) <span class="text-danger">*</span></label>
+                <input type="text" name="en" class="form-control" placeholder="book" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">İngilizce (Çoğul)</label>
+                <input type="text" name="en_plural" class="form-control" placeholder="books">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kategori</label>
+                <input type="text" name="category" class="form-control" placeholder="object">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Ünlü Tipi</label>
+                <select name="vowel_type" class="form-select">
+                    <option value="">-- Seçiniz --</option>
+                    <option value="back">Kalın (back)</option>
+                    <option value="front">İnce (front)</option>
+                </select>
+            </div>
+        </div>
+    `,
+    
+    "turkish_irregular_roots": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Türkçe Kök <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="git" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">İngilizce Anlamı <span class="text-danger">*</span></label>
+                <input type="text" name="en" class="form-control" placeholder="go" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Tip <span class="text-danger">*</span></label>
+                <select name="type" class="form-select" required>
+                    <option value="">-- Seçiniz --</option>
+                    <option value="aorist_irregular">Geniş Zaman Düzensiz</option>
+                    <option value="vowel_drop">Ünlü Düşmesi</option>
+                    <option value="consonant_mutation">Ünsüz Değişimi</option>
+                </select>
+            </div>
+        </div>
+    `,
+    
+    "irregular_verbs": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Temel Form <span class="text-danger">*</span></label>
+                <input type="text" name="base" class="form-control" placeholder="go" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Geçmiş Zaman <span class="text-danger">*</span></label>
+                <input type="text" name="past" class="form-control" placeholder="went" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Geçmiş Ortaç <span class="text-danger">*</span></label>
+                <input type="text" name="past_participle" class="form-control" placeholder="gone" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Şimdiki Ortaç</label>
+                <input type="text" name="present_participle" class="form-control" placeholder="going">
+            </div>
+        </div>
+    `,
+    
+    "auxiliary_verbs": `
+        <div class="row g-3">
+            <div class="col-md-12">
+                <label class="form-label fw-bold">Temel Form <span class="text-danger">*</span></label>
+                <input type="text" name="base" class="form-control" placeholder="be" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Formlar (Virgülle ayırarak) <span class="text-danger">*</span></label>
+                <input type="text" name="forms" class="form-control" placeholder="am, is, are, was, were" required>
+                <small class="text-muted">Örnek: am, is, are, was, were</small>
+            </div>
+        </div>
+    `,
+    
+    "article_rules": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kural ID <span class="text-danger">*</span></label>
+                <input type="text" name="id" class="form-control" placeholder="a_an_rule" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Patern <span class="text-danger">*</span></label>
+                <input type="text" name="pattern" class="form-control" placeholder="indefinite_article" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Açıklama <span class="text-danger">*</span></label>
+                <textarea name="description" class="form-control" rows="2" placeholder="Sesli harfle başlayan kelimelerde 'an', diğerlerinde 'a'" required></textarea>
+            </div>
+        </div>
+    `,
+    
+    "grammar_rules": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kural ID <span class="text-danger">*</span></label>
+                <input type="text" name="id" class="form-control" placeholder="subject_verb_agreement" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Dil <span class="text-danger">*</span></label>
+                <select name="language" class="form-select" required>
+                    <option value="">-- Seçiniz --</option>
+                    <option value="en">İngilizce</option>
+                    <option value="tr">Türkçe</option>
+                </select>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Açıklama <span class="text-danger">*</span></label>
+                <textarea name="description" class="form-control" rows="2" placeholder="3. tekil şahıs -s eki" required></textarea>
+            </div>
+        </div>
+    `,
+    
+    "ngrams": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">N (Gram Sayısı) <span class="text-danger">*</span></label>
+                <input type="number" name="n" class="form-control" placeholder="2" min="1" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Olasılık</label>
+                <input type="number" name="prob" class="form-control" placeholder="0.23" step="0.01" min="0" max="1">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Bağlam (Virgülle ayırarak) <span class="text-danger">*</span></label>
+                <input type="text" name="context" class="form-control" placeholder="go, to" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Sonraki Token <span class="text-danger">*</span></label>
+                <input type="text" name="next_token" class="form-control" placeholder="school" required>
+            </div>
+        </div>
+    `,
+    
+    "semantic_rules": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kural ID <span class="text-danger">*</span></label>
+                <input type="text" name="id" class="form-control" placeholder="sov_to_svo" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Patern <span class="text-danger">*</span></label>
+                <input type="text" name="pattern" class="form-control" placeholder="PRONOUN + NOUN + VERB" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Açıklama <span class="text-danger">*</span></label>
+                <textarea name="description" class="form-control" rows="2" placeholder="Türkçe SOV cümleyi İngilizce SVO'ya yeniden sırala" required></textarea>
+            </div>
+        </div>
+    `,
+    
+    "collocations": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kelime 1 <span class="text-danger">*</span></label>
+                <input type="text" name="word1" class="form-control" placeholder="yuz" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kelime 2 <span class="text-danger">*</span></label>
+                <input type="text" name="word2" class="form-control" placeholder="yika" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Patern</label>
+                <input type="text" name="pattern" class="form-control" placeholder="NOUN + VERB">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Frekans</label>
+                <input type="number" name="frequency" class="form-control" placeholder="3200">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Güç (0-1 arası)</label>
+                <input type="number" name="strength" class="form-control" placeholder="0.92" step="0.01" min="0" max="1">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Örnek (Türkçe)</label>
+                <input type="text" name="example_tr" class="form-control" placeholder="Yüzünü yıka">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Örnek (İngilizce)</label>
+                <input type="text" name="example_en" class="form-control" placeholder="Wash your face">
+            </div>
+        </div>
+    `,
+    
+    "tense_suffixes": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Zaman <span class="text-danger">*</span></label>
+                <input type="text" name="tense" class="form-control" placeholder="present_continuous" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Ek <span class="text-danger">*</span></label>
+                <input type="text" name="suffix" class="form-control" placeholder="iyor" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Açıklama</label>
+                <textarea name="description" class="form-control" rows="2" placeholder="Şimdiki zaman"></textarea>
+            </div>
+        </div>
+    `,
+    
+    "person_suffixes": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kişi <span class="text-danger">*</span></label>
+                <select name="person" class="form-select" required>
+                    <option value="">-- Seçiniz --</option>
+                    <option value="1sg">1. Tekil (Ben)</option>
+                    <option value="2sg">2. Tekil (Sen)</option>
+                    <option value="3sg">3. Tekil (O)</option>
+                    <option value="1pl">1. Çoğul (Biz)</option>
+                    <option value="2pl">2. Çoğul (Siz)</option>
+                    <option value="3pl">3. Çoğul (Onlar)</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Ekler (Virgülle ayırarak) <span class="text-danger">*</span></label>
+                <input type="text" name="suffixes" class="form-control" placeholder="im" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">İngilizce Zamir</label>
+                <input type="text" name="english_pronoun" class="form-control" placeholder="I">
+            </div>
+        </div>
+    `,
+    
+    "case_suffixes": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Hal <span class="text-danger">*</span></label>
+                <select name="case" class="form-select" required>
+                    <option value="">-- Seçiniz --</option>
+                    <option value="nominative">Yalın Hal</option>
+                    <option value="accusative">Belirtme Hali (i)</option>
+                    <option value="dative">Yönelme Hali (e)</option>
+                    <option value="locative">Bulunma Hali (de)</option>
+                    <option value="ablative">Çıkma Hali (den)</option>
+                    <option value="genitive">Tamlayan Hali (in)</option>
+                    <option value="instrumental">Araç Durumu (ile)</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Ekler (Virgülle ayırarak) <span class="text-danger">*</span></label>
+                <input type="text" name="suffixes" class="form-control" placeholder="a, e" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">İngilizce Edat</label>
+                <input type="text" name="english_prep" class="form-control" placeholder="to">
+            </div>
+        </div>
+    `,
+    
+    "possessive_suffixes": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kişi <span class="text-danger">*</span></label>
+                <select name="person" class="form-select" required>
+                    <option value="">-- Seçiniz --</option>
+                    <option value="1sg">1. Tekil (Benim)</option>
+                    <option value="2sg">2. Tekil (Senin)</option>
+                    <option value="3sg">3. Tekil (Onun)</option>
+                    <option value="1pl">1. Çoğul (Bizim)</option>
+                    <option value="2pl">2. Çoğul (Sizin)</option>
+                    <option value="3pl">3. Çoğul (Onların)</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Ekler (Virgülle ayırarak) <span class="text-danger">*</span></label>
+                <input type="text" name="suffixes" class="form-control" placeholder="m, im, um" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">İngilizce Karşılık</label>
+                <input type="text" name="english" class="form-control" placeholder="my">
+            </div>
+        </div>
+    `,
+    
+    "plural_suffixes": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Ekler (Virgülle ayırarak) <span class="text-danger">*</span></label>
+                <input type="text" name="suffixes" class="form-control" placeholder="ler, lar" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">İngilizce Ek</label>
+                <input type="text" name="english_suffix" class="form-control" placeholder="s">
+            </div>
+        </div>
+    `,
+    
+    "negation_suffixes": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Etiket <span class="text-danger">*</span></label>
+                <input type="text" name="tag" class="form-control" placeholder="verb_negation" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Ekler (Virgülle ayırarak) <span class="text-danger">*</span></label>
+                <input type="text" name="suffixes" class="form-control" placeholder="ma, me" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Açıklama</label>
+                <textarea name="description" class="form-control" rows="2" placeholder="Fiil olumsuzu"></textarea>
+            </div>
+        </div>
+    `,
+    
+    "copula_suffixes": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Zaman <span class="text-danger">*</span></label>
+                <input type="text" name="tense" class="form-control" placeholder="present" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Ekler (Virgülle ayırarak) <span class="text-danger">*</span></label>
+                <input type="text" name="suffixes" class="form-control" placeholder="dir, dır, dur, dür" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Açıklama</label>
+                <textarea name="description" class="form-control" rows="2" placeholder="Ek fiil geniş zaman"></textarea>
+            </div>
+        </div>
+    `,
+    
+    "aorist_irregular_verbs": `
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Türkçe Kök <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="git" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Gövde <span class="text-danger">*</span></label>
+                <input type="text" name="stem" class="form-control" placeholder="gid" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Geniş Zaman Eki <span class="text-danger">*</span></label>
+                <input type="text" name="aorist_suffix" class="form-control" placeholder="er" required>
+            </div>
+        </div>
+    `,
+    
+    "vowel_harmony_exceptions": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Türkçe Kelime <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="kalp" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Not</label>
+                <textarea name="note" class="form-control" rows="2" placeholder="Ünlü uyumu istisnası"></textarea>
+            </div>
+        </div>
+    `,
+    
+    "consonant_mutation_exceptions": `
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Türkçe Kelime <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="kitap" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Değişmiş Hali <span class="text-danger">*</span></label>
+                <input type="text" name="mutated" class="form-control" placeholder="kitab" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold">Not</label>
+                <input type="text" name="note" class="form-control" placeholder="p -> b">
+            </div>
+        </div>
+    `,
+    
+    "vowel_drop_words": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Türkçe Kelime <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="burun" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Gövde <span class="text-danger">*</span></label>
+                <input type="text" name="stem" class="form-control" placeholder="burn" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Not</label>
+                <textarea name="note" class="form-control" rows="2" placeholder="ünlü düşmesi"></textarea>
+            </div>
+        </div>
+    `,
+    
+    "buffer_consonant_exceptions": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Türkçe Kelime <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="su" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kaynaştırma Ünsüzü <span class="text-danger">*</span></label>
+                <input type="text" name="buffer" class="form-control" placeholder="y" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Not</label>
+                <input type="text" name="note" class="form-control" placeholder="suya">
+            </div>
+        </div>
+    `,
+    
+    "question_particles": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Soru Edatı <span class="text-danger">*</span></label>
+                <input type="text" name="particle" class="form-control" placeholder="mi" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Varyantlar (Virgülle ayırarak) <span class="text-danger">*</span></label>
+                <input type="text" name="variants" class="form-control" placeholder="mi, mı, mu, mü" required>
+            </div>
+        </div>
+    `,
+    
+    "postpositions": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Türkçe Edat <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="için" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">İngilizce Karşılık <span class="text-danger">*</span></label>
+                <input type="text" name="english" class="form-control" placeholder="for" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Tip</label>
+                <input type="text" name="type" class="form-control" placeholder="postposition">
+            </div>
+        </div>
+    `,
+    
+    "conjunctions": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Türkçe Bağlaç <span class="text-danger">*</span></label>
+                <input type="text" name="tr" class="form-control" placeholder="ve" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">İngilizce Karşılık <span class="text-danger">*</span></label>
+                <input type="text" name="english" class="form-control" placeholder="and" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Tip</label>
+                <select name="type" class="form-select">
+                    <option value="">-- Seçiniz --</option>
+                    <option value="coordinating">Sıralama (coordinating)</option>
+                    <option value="subordinating">Bağlama (subordinating)</option>
+                    <option value="correlative">İlişkilendirme (correlative)</option>
+                </select>
+            </div>
+        </div>
+    `,
+    
+    "phonology_rules": `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Kural ID <span class="text-danger">*</span></label>
+                <input type="text" name="id" class="form-control" placeholder="consonant_softening" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Patern <span class="text-danger">*</span></label>
+                <input type="text" name="pattern" class="form-control" placeholder="p-t-k-ç -> b-d-g-c" required>
+            </div>
+            <div class="col-12">
+                <label class="form-label fw-bold">Açıklama <span class="text-danger">*</span></label>
+                <textarea name="description" class="form-control" rows="2" placeholder="son sessiz yumuşaması" required></textarea>
+            </div>
+        </div>
+    `
+};
+
+const jsonExamples = {
+    "words": {
+        "tr": "bilgisayar",
+        "tr_ascii": "bilgisayar",
+        "en": "computer",
+        "pos": "noun",
+        "frequency": 500,
+        "semantic_class": "technology",
+        "domain": "tech, daily"
+    },
+    "verb_roots": {
+        "tr": "koş",
+        "en": "run",
+        "type": "regular",
+        "category": "motion"
+    },
+    "noun_roots": {
+        "tr": "ağaç",
+        "en": "tree",
+        "en_plural": "trees",
+        "category": "nature",
+        "vowel_type": "back"
+    },
+    "turkish_irregular_roots": {
+        "tr": "oğul",
+        "en": "son",
+        "type": "vowel_drop"
+    },
+    "irregular_verbs": {
+        "base": "go",
+        "past": "went",
+        "past_participle": "gone",
+        "present_participle": "going"
+    },
+    "auxiliary_verbs": {
+        "base": "have",
+        "forms": "have, has, had"
+    },
+    "article_rules": {
+        "id": "definite_article",
+        "pattern": "the_usage",
+        "description": "Used for specific items."
+    },
+    "grammar_rules": {
+        "id": "plural_s",
+        "language": "en",
+        "description": "Add -s for plural nouns."
+    },
+    "ngrams": {
+        "n": 2,
+        "prob": 0.45,
+        "context": "thank",
+        "next_token": "you"
+    },
+    "semantic_rules": {
+        "id": "location_rule",
+        "pattern": "NOUN + LOCATIVE",
+        "description": "Indicates location."
+    },
+    "collocations": {
+        "word1": "make",
+        "word2": "decision",
+        "pattern": "VERB + NOUN",
+        "frequency": 1200,
+        "strength": 0.85,
+        "example_tr": "Karar vermek",
+        "example_en": "Make a decision"
+    },
+    "tense_suffixes": {
+        "tense": "past_definite",
+        "suffix": "di",
+        "description": "Görülen geçmiş zaman"
+    },
+    "person_suffixes": {
+        "person": "1sg",
+        "suffixes": "m",
+        "english_pronoun": "I"
+    },
+    "case_suffixes": {
+        "case": "dative",
+        "suffixes": "a, e",
+        "english_prep": "to"
+    },
+    "possessive_suffixes": {
+        "person": "2sg",
+        "suffixes": "n, in, un, ün",
+        "english": "your"
+    },
+    "plural_suffixes": {
+        "suffixes": "ler, lar",
+        "english_suffix": "s"
+    },
+    "negation_suffixes": {
+        "tag": "verb_negation",
+        "suffixes": "ma, me",
+        "description": "Olumsuzluk eki"
+    },
+    "copula_suffixes": {
+        "tense": "past",
+        "suffixes": "di, dı, du, dü",
+        "description": "Ek fiil geçmiş zaman"
+    },
+    "aorist_irregular_verbs": {
+        "tr": "al",
+        "stem": "al",
+        "aorist_suffix": "ır"
+    },
+    "vowel_harmony_exceptions": {
+        "tr": "saat",
+        "note": "İnce ünlü alır (saate)"
+    },
+    "consonant_mutation_exceptions": {
+        "tr": "hukuk",
+        "mutated": "hukuk",
+        "note": "Yumuşama olmaz (hukuku)"
+    },
+    "vowel_drop_words": {
+        "tr": "şehir",
+        "stem": "şehr",
+        "note": "i düşer"
+    },
+    "buffer_consonant_exceptions": {
+        "tr": "ne",
+        "buffer": "y",
+        "note": "neye (kaynaştırma)"
+    },
+    "question_particles": {
+        "particle": "mı",
+        "variants": "mı, mi, mu, mü"
+    },
+    "postpositions": {
+        "tr": "gibi",
+        "english": "like",
+        "type": "similarity"
+    },
+    "conjunctions": {
+        "tr": "fakat",
+        "english": "but",
+        "type": "coordinating"
+    },
+    "phonology_rules": {
+        "id": "vowel_harmony_major",
+        "pattern": "a,ı,o,u -> a | e,i,ö,ü -> e",
+        "description": "Büyük ünlü uyumu"
+    }
 };
 
 function toggleFormFields() {
     const selector = document.getElementById('collectionSelector');
     const selectedValue = selector.value;
     const hiddenInput = document.getElementById('selected_collection');
-    const exampleWrapper = document.getElementById('collectionExampleWrapper');
-    const examplePre = document.getElementById('collectionExample');
-    const jsonTextarea = document.getElementById('raw_json');
+    const formContainer = document.getElementById('formFieldsContainer');
+    const submitButton = document.getElementById('submitButton');
+    
+    // JSON Elemanları
+    const jsonBox = document.getElementById('jsonExampleBox');
+    const jsonContent = document.getElementById('jsonExampleContent');
 
     hiddenInput.value = selectedValue || "";
 
-    if (collectionExamples[selectedValue]) {
-        const example = collectionExamples[selectedValue];
-        exampleWrapper.classList.remove('d-none');
-        examplePre.textContent = example;
-
-        // ÖNEMLİ: Koleksiyon her değiştiğinde textarea'yı yeni örnekle güncelle
-        jsonTextarea.value = example;
+    if (formTemplates[selectedValue]) {
+        // Form alanlarını doldur
+        formContainer.innerHTML = formTemplates[selectedValue];
+        submitButton.classList.remove('d-none');
+        
+        // JSON Gösterimi (Inputların Üstünde)
+        if (jsonExamples[selectedValue]) {
+            jsonContent.textContent = JSON.stringify(jsonExamples[selectedValue], null, 4);
+            jsonBox.classList.remove('d-none');
+        } else {
+            jsonBox.classList.add('d-none');
+        }
+        
     } else {
-        exampleWrapper.classList.add('d-none');
-        examplePre.textContent = "";
-        jsonTextarea.value = "";
+        formContainer.innerHTML = "";
+        submitButton.classList.add('d-none');
+        jsonBox.classList.add('d-none');
     }
 }
 </script>

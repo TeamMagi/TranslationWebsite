@@ -1,14 +1,13 @@
 :- encoding(utf8).
 
 :- module(morphology, [
-    translate_word/2,     % <-- GERİ UYUMLULUK (çok kritik)
+    translate_word/2,
     translate_word/3,
     translate_verb/3,
     translate_noun/3
 ]).
 
-% kb_dynamic modül ismiyle yüklüyse bu yeterli.
-% Dosya yolu sorun çıkartıyorsa bunu ./kb_dynamic yapacağız (aşağıda açıklıyorum).
+% DÜZELTME 1: Yol düzeltildi
 :- use_module('../kb/kb_dynamic').
 
 /* =============================================================================
@@ -24,11 +23,9 @@ normalize_token(In, OutAtomLower) :-
 /* =============================================================================
    GENEL ÇEVİRİ
 ============================================================================= */
-% Eski kodların büyük ihtimalle çağırdığı arity:
 translate_word(Word, Translation) :-
     translate_word(Word, Translation, _).
 
-% Yeni arity:
 translate_word(Word, Translation, Root) :-
     normalize_token(Word, W),
     ( translate_verb(W, Translation, Details) ->
@@ -45,8 +42,8 @@ translate_word(Word, Translation, Root) :-
 translate_verb(SurfaceIn, English, Details) :-
     normalize_token(SurfaceIn, Surface),
 
-    % NOT: Bu "prefix match" mantığı şimdilik. Sonraki adımda en uzun kökü seçtireceğiz.
-    verb_root(Root, EnRoot, _),
+    % DÜZELTME 2: kb_dynamic prefix'i eklendi
+    kb_dynamic:verb_root(Root, EnRoot, _),
     atom_concat(Root, Suffixes, Surface),
 
     analyze_complex_tense(Suffixes, TenseInfo),
@@ -62,7 +59,7 @@ translate_verb(SurfaceIn, English, Details) :-
     ),
     Details = [root:Root, tense:TenseName, person:PersonID].
 
-/* --- Zaman Analiz Kuralları (Şimdilik hardcoded; sonra DB’den çekeceğiz) --- */
+/* --- Zaman Analiz Kuralları --- */
 
 analyze_complex_tense(S, tense(present_cont, 'am', 'ing', 1)) :- sub_atom(S, _, _, _, 'iyorum'), !.
 analyze_complex_tense(S, tense(present_cont, 'are', 'ing', 2)) :- sub_atom(S, _, _, _, 'iyorsun'), !.
@@ -97,20 +94,21 @@ apply_english_morphology(Root, 'ed',  Res) :- atom_concat(Root, 'ed',  Res).
    İSİM ANALİZİ
 ============================================================================= */
 translate_noun(Surface, English, Details) :-
-    noun_root(Root, EnSing, EnPlural, _, _),
+    % DÜZELTME 3: kb_dynamic prefix'i eklendi
+    kb_dynamic:noun_root(Root, EnSing, EnPlural, _, _),
 
-    % 1) Case suffix yakala (eve -> ev + e)
     (   atom_concat(Root, Suf, Surface),
+        % DÜZELTME 4: kb_dynamic prefix'i eklendi
         kb_dynamic:case_suffix(_, Suf, Prep, _),
         Prep \= ''
-    ->  % 2) plural kontrolü
+    ->  
         ( (sub_atom(Surface, _, _, _, 'lar'); sub_atom(Surface, _, _, _, 'ler')) ->
             format(atom(English), "~w the ~w", [Prep, EnPlural])
         ;
             format(atom(English), "~w the ~w", [Prep, EnSing])
         ),
         Details = [root:Root, case_suffix:Suf, prep:Prep]
-    ;   % case yoksa normal noun
+    ;   
         atom_concat(Root, Suffixes, Surface),
         ( (sub_atom(Suffixes, _, _, _, 'lar'); sub_atom(Suffixes, _, _, _, 'ler')) ->
             English = EnPlural

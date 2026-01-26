@@ -187,90 +187,313 @@ def data_management(request):
     if request.method == "POST":
         action = request.POST.get('action')
 
-        # --- A) TEKLİ VERİ EKLEME ---
         if action == 'add_single':
             target_col = request.POST.get('target_collection')
             data = {}
 
-            # 1. Kelimeler ve Kökler
-            if target_col in ['words', 'verb_roots', 'noun_roots']:
-                tr_val = request.POST.get('tr')
-                en_val = request.POST.get('en')
-                type_val = request.POST.get('type')
-                cat_val = request.POST.get('category')
-
-                if target_col == 'words':
-                    freq = request.POST.get('frequency', 10)
-                    try:
-                        freq = int(freq)
-                    except:
-                        freq = 10
-
-                    data = {
-                        "tr": tr_val,
-                        "meanings": [{
-                            "en": en_val,
-                            "pos": type_val,
-                            "frequency": freq,
-                            "semantic_class": cat_val
-                        }]
-                    }
-
-                elif target_col == 'verb_roots':
-                    data = {
-                        "tr": tr_val,
+            # 1. Ana Sözlük (words)
+            if target_col == 'words':
+                tr_val = request.POST.get('tr', '').strip()
+                tr_ascii_val = request.POST.get('tr_ascii', '').strip()
+                en_val = request.POST.get('en', '').strip()
+                pos_val = request.POST.get('pos', '').strip()
+                freq = request.POST.get('frequency', '1')
+                semantic_class = request.POST.get('semantic_class', '').strip()
+                domain_str = request.POST.get('domain', '').strip()
+                
+                try:
+                    freq = int(freq)
+                except:
+                    freq = 1
+                
+                # Domain'i virgülle ayırıp liste yap
+                domain_list = [d.strip() for d in domain_str.split(',') if d.strip()]
+                
+                data = {
+                    "tr": tr_val,
+                    "tr_ascii": tr_ascii_val,
+                    "meanings": [{
                         "en": en_val,
-                        "category": cat_val
-                    }
+                        "pos": pos_val,
+                        "frequency": freq,
+                        "semantic_class": semantic_class,
+                        "domain": domain_list
+                    }]
+                }
 
-                elif target_col == 'noun_roots':
-                    en_plural = request.POST.get('en_plural', en_val + 's')
-                    data = {
-                        "tr": tr_val,
-                        "en_singular": en_val,
-                        "en_plural": en_plural,
-                        "category": "noun",
-                        "semantic": cat_val
-                    }
+            # 2. Fiil Kökleri (verb_roots)
+            elif target_col == 'verb_roots':
+                data = {
+                    "tr": request.POST.get('tr', '').strip(),
+                    "en": request.POST.get('en', '').strip(),
+                    "type": request.POST.get('type', 'regular'),
+                    "category": request.POST.get('category', '').strip()
+                }
 
-            # 2. Düzensiz Fiiller
+            # 3. İsim Kökleri (noun_roots)
+            elif target_col == 'noun_roots':
+                en_val = request.POST.get('en', '').strip()
+                en_plural = request.POST.get('en_plural', '').strip() or (en_val + 's')
+                
+                data = {
+                    "tr": request.POST.get('tr', '').strip(),
+                    "en": en_val,
+                    "en_plural": en_plural,
+                    "category": request.POST.get('category', 'noun'),
+                    "vowel_type": request.POST.get('vowel_type', '')
+                }
+
+            # 4. Türkçe Düzensiz Kökler
+            elif target_col == 'turkish_irregular_roots':
+                data = {
+                    "tr": request.POST.get('tr', '').strip(),
+                    "en": request.POST.get('en', '').strip(),
+                    "type": request.POST.get('type', '').strip()
+                }
+
+            # 5. Düzensiz Fiiller (irregular_verbs)
             elif target_col == 'irregular_verbs':
                 data = {
-                    "base": request.POST.get('base'),
-                    "past": request.POST.get('past'),
-                    "past_participle": request.POST.get('past_participle')
+                    "base": request.POST.get('base', '').strip(),
+                    "past": request.POST.get('past', '').strip(),
+                    "past_participle": request.POST.get('past_participle', '').strip()
                 }
+                present_part = request.POST.get('present_participle', '').strip()
+                if present_part:
+                    data["present_participle"] = present_part
 
-            # 3. Eşdizimler
-            elif target_col == 'collocations':
-                strength = request.POST.get('strength', 50)
-                try:
-                    strength = int(strength)
-                except:
-                    strength = 50
-
+            # 6. Yardımcı Fiiller (auxiliary_verbs)
+            elif target_col == 'auxiliary_verbs':
+                forms_str = request.POST.get('forms', '').strip()
+                forms_list = [f.strip() for f in forms_str.split(',') if f.strip()]
+                
                 data = {
-                    "word1": request.POST.get('word1'),
-                    "word2": request.POST.get('word2'),
-                    "strength": strength
+                    "base": request.POST.get('base', '').strip(),
+                    "forms": forms_list
                 }
 
-            # 4. Ekler
-            elif target_col in ['tense_suffixes', 'case_suffixes', 'possessive_suffixes', 'plural_suffixes']:
-                name_val = request.POST.get('suffix_name')
-                suffixes_str = request.POST.get('suffixes_list')
-                english_val = request.POST.get('english_equiv')
+            # 7. Article Kuralları
+            elif target_col == 'article_rules':
+                data = {
+                    "id": request.POST.get('id', '').strip(),
+                    "pattern": request.POST.get('pattern', '').strip(),
+                    "description": request.POST.get('description', '').strip()
+                }
 
+            # 8. Dilbilgisi Kuralları
+            elif target_col == 'grammar_rules':
+                data = {
+                    "id": request.POST.get('id', '').strip(),
+                    "language": request.POST.get('language', '').strip(),
+                    "description": request.POST.get('description', '').strip()
+                }
+
+            # 9. N-Grams
+            elif target_col == 'ngrams':
+                context_str = request.POST.get('context', '').strip()
+                context_list = [c.strip() for c in context_str.split(',') if c.strip()]
+                
+                prob_val = request.POST.get('prob', '0.0')
+                try:
+                    prob_val = float(prob_val)
+                except:
+                    prob_val = 0.0
+                
+                n_val = request.POST.get('n', '2')
+                try:
+                    n_val = int(n_val)
+                except:
+                    n_val = 2
+                
+                data = {
+                    "n": n_val,
+                    "context": context_list,
+                    "next_token": request.POST.get('next_token', '').strip(),
+                    "prob": prob_val
+                }
+
+            # 10. Anlam Kuralları
+            elif target_col == 'semantic_rules':
+                data = {
+                    "id": request.POST.get('id', '').strip(),
+                    "pattern": request.POST.get('pattern', '').strip(),
+                    "description": request.POST.get('description', '').strip()
+                }
+
+            # 11. Eşdizimler (collocations)
+            elif target_col == 'collocations':
+                freq_val = request.POST.get('frequency', '0')
+                try:
+                    freq_val = int(freq_val)
+                except:
+                    freq_val = 0
+                
+                strength_val = request.POST.get('strength', '0.0')
+                try:
+                    strength_val = float(strength_val)
+                except:
+                    strength_val = 0.0
+                
+                data = {
+                    "word1": request.POST.get('word1', '').strip(),
+                    "word2": request.POST.get('word2', '').strip(),
+                    "pattern": request.POST.get('pattern', '').strip(),
+                    "frequency": freq_val,
+                    "strength": strength_val
+                }
+                
+                example_tr = request.POST.get('example_tr', '').strip()
+                example_en = request.POST.get('example_en', '').strip()
+                if example_tr:
+                    data["example_tr"] = example_tr
+                if example_en:
+                    data["example_en"] = example_en
+
+            # 12. Zaman Ekleri
+            elif target_col == 'tense_suffixes':
+                data = {
+                    "tense": request.POST.get('tense', '').strip(),
+                    "suffix": request.POST.get('suffix', '').strip(),
+                    "description": request.POST.get('description', '').strip()
+                }
+
+            # 13. Kişi Ekleri
+            elif target_col == 'person_suffixes':
+                suffixes_str = request.POST.get('suffixes', '').strip()
                 suffixes_list = [s.strip() for s in suffixes_str.split(',') if s.strip()]
+                
+                data = {
+                    "person": request.POST.get('person', '').strip(),
+                    "suffixes": suffixes_list,
+                    "english_pronoun": request.POST.get('english_pronoun', '').strip()
+                }
 
-                if target_col == 'case_suffixes':
-                    data = {"case": name_val, "suffixes": suffixes_list, "english_prep": english_val}
-                elif target_col == 'tense_suffixes':
-                    data = {"tense": name_val, "suffix": suffixes_list[0] if suffixes_list else "", "description": english_val}
-                elif target_col == 'plural_suffixes':
-                    data = {"suffixes": suffixes_list, "english_suffix": english_val}
-                elif target_col == 'possessive_suffixes':
-                    data = {"person": name_val, "suffixes": suffixes_list, "english": english_val}
+            # 14. Hal Ekleri
+            elif target_col == 'case_suffixes':
+                suffixes_str = request.POST.get('suffixes', '').strip()
+                suffixes_list = [s.strip() for s in suffixes_str.split(',') if s.strip()]
+                
+                data = {
+                    "case": request.POST.get('case', '').strip(),
+                    "suffixes": suffixes_list,
+                    "english_prep": request.POST.get('english_prep', '').strip()
+                }
+
+            # 15. İyelik Ekleri
+            elif target_col == 'possessive_suffixes':
+                suffixes_str = request.POST.get('suffixes', '').strip()
+                suffixes_list = [s.strip() for s in suffixes_str.split(',') if s.strip()]
+                
+                data = {
+                    "person": request.POST.get('person', '').strip(),
+                    "suffixes": suffixes_list,
+                    "english": request.POST.get('english', '').strip()
+                }
+
+            # 16. Çoğul Ekleri
+            elif target_col == 'plural_suffixes':
+                suffixes_str = request.POST.get('suffixes', '').strip()
+                suffixes_list = [s.strip() for s in suffixes_str.split(',') if s.strip()]
+                
+                data = {
+                    "suffixes": suffixes_list,
+                    "english_suffix": request.POST.get('english_suffix', '').strip()
+                }
+
+            # 17. Olumsuzluk Ekleri
+            elif target_col == 'negation_suffixes':
+                suffixes_str = request.POST.get('suffixes', '').strip()
+                suffixes_list = [s.strip() for s in suffixes_str.split(',') if s.strip()]
+                
+                data = {
+                    "tag": request.POST.get('tag', '').strip(),
+                    "suffixes": suffixes_list,
+                    "description": request.POST.get('description', '').strip()
+                }
+
+            # 18. Ek-Fiil
+            elif target_col == 'copula_suffixes':
+                suffixes_str = request.POST.get('suffixes', '').strip()
+                suffixes_list = [s.strip() for s in suffixes_str.split(',') if s.strip()]
+                
+                data = {
+                    "tense": request.POST.get('tense', '').strip(),
+                    "suffixes": suffixes_list,
+                    "description": request.POST.get('description', '').strip()
+                }
+
+            # 19. Geniş Zaman İstisnaları
+            elif target_col == 'aorist_irregular_verbs':
+                data = {
+                    "tr": request.POST.get('tr', '').strip(),
+                    "stem": request.POST.get('stem', '').strip(),
+                    "aorist_suffix": request.POST.get('aorist_suffix', '').strip()
+                }
+
+            # 20. Ünlü Uyumu İstisnaları
+            elif target_col == 'vowel_harmony_exceptions':
+                data = {
+                    "tr": request.POST.get('tr', '').strip(),
+                    "note": request.POST.get('note', '').strip()
+                }
+
+            # 21. Ünsüz Değişimi İstisnaları
+            elif target_col == 'consonant_mutation_exceptions':
+                data = {
+                    "tr": request.POST.get('tr', '').strip(),
+                    "mutated": request.POST.get('mutated', '').strip(),
+                    "note": request.POST.get('note', '').strip()
+                }
+
+            # 22. Ünlü Düşmesi Kelimeleri
+            elif target_col == 'vowel_drop_words':
+                data = {
+                    "tr": request.POST.get('tr', '').strip(),
+                    "stem": request.POST.get('stem', '').strip(),
+                    "note": request.POST.get('note', '').strip()
+                }
+
+            # 23. Kaynaştırma İstisnaları
+            elif target_col == 'buffer_consonant_exceptions':
+                data = {
+                    "tr": request.POST.get('tr', '').strip(),
+                    "buffer": request.POST.get('buffer', '').strip(),
+                    "note": request.POST.get('note', '').strip()
+                }
+
+            # 24. Soru Ekleri
+            elif target_col == 'question_particles':
+                variants_str = request.POST.get('variants', '').strip()
+                variants_list = [v.strip() for v in variants_str.split(',') if v.strip()]
+                
+                data = {
+                    "particle": request.POST.get('particle', '').strip(),
+                    "variants": variants_list
+                }
+
+            # 25. Edatlar
+            elif target_col == 'postpositions':
+                data = {
+                    "tr": request.POST.get('tr', '').strip(),
+                    "english": request.POST.get('english', '').strip(),
+                    "type": request.POST.get('type', 'postposition')
+                }
+
+            # 26. Bağlaçlar
+            elif target_col == 'conjunctions':
+                data = {
+                    "tr": request.POST.get('tr', '').strip(),
+                    "english": request.POST.get('english', '').strip(),
+                    "type": request.POST.get('type', '').strip()
+                }
+
+            # 27. Fonoloji Kuralları
+            elif target_col == 'phonology_rules':
+                data = {
+                    "id": request.POST.get('id', '').strip(),
+                    "pattern": request.POST.get('pattern', '').strip(),
+                    "description": request.POST.get('description', '').strip()
+                }
 
             # Veritabanına kaydet
             if data:

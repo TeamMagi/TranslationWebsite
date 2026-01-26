@@ -9,8 +9,8 @@
     subject_pronoun/3
 ]).
 
-% Sadece yükle, import etme (çakışma istemiyoruz)
-:- use_module('../kb/kb_dynamic', []).
+% DÜZELTME: [] listesini kaldırdık, her şeyi import etsin.
+:- use_module('../kb/kb_dynamic').
 
 % =============================================================================
 % MAIN
