@@ -3,6 +3,12 @@ from django.contrib import messages
 import json
 import os
 import sys
+import pandas as pd
+import io
+from datetime import datetime
+from django.http import HttpResponse
+
+
 
 # -----------------------------------------------------------------------------
 # 1. MONGO API IMPORT
@@ -597,3 +603,94 @@ def data_management(request):
             context['search_results'] = results
 
     return render(request, "management.html", context)
+
+def export_db_to_excel(request):
+    """
+    MongoDB'deki tanımlı tüm koleksiyonları okur ve tek bir Excel dosyasında,
+    her koleksiyon ayrı bir sayfa (sheet) olacak şekilde dışa aktarır.
+    """
+    # 1. Yetki ve Veritabanı Kontrolü (İsterseniz login_required ekleyebilirsiniz)
+    db = get_mongo_db()
+    if db is None:
+        return HttpResponse("MongoDB bağlantısı bulunamadı.", status=500)
+
+    # 2. Dışa aktarılacak koleksiyon listesi
+    # (management.html'deki listeyle aynı sırayı takip ediyoruz)
+    collections = [
+        "words",
+        "verb_roots",
+        "noun_roots",
+        "turkish_irregular_roots",
+        "irregular_verbs",
+        "auxiliary_verbs",
+        "article_rules",
+        "grammar_rules",
+        "ngrams",
+        "semantic_rules",
+        "collocations",
+        "tense_suffixes",
+        "person_suffixes",
+        "case_suffixes",
+        "possessive_suffixes",
+        "plural_suffixes",
+        "negation_suffixes",
+        "copula_suffixes",
+        "aorist_irregular_verbs",
+        "vowel_harmony_exceptions",
+        "consonant_mutation_exceptions",
+        "vowel_drop_words",
+        "buffer_consonant_exceptions",
+        "question_particles",
+        "postpositions",
+        "conjunctions",
+        "phonology_rules"
+    ]
+
+    # 3. Excel dosyasını bellekte (RAM) oluştur
+    output = io.BytesIO()
+    
+    # Pandas Excel Writer başlat (Motor: openpyxl)
+    with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        data_found = False
+        
+        for col_name in collections:
+            # Koleksiyondan veriyi çek (_id hariç, çünkü ObjectId excel'de çirkin durur)
+            try:
+                cursor = db[col_name].find({}, {"_id": 0})
+                data = list(cursor)
+                
+                # Sheet ismi Excel'de max 31 karakterdir
+                sheet_name = col_name[:31]
+
+                if data:
+                    # JSON listesini DataFrame'e çevir
+                    df = pd.DataFrame(data)
+                    
+                    # Eğer veri içinde liste/dict varsa string'e çevir (Hücreye sığması için)
+                    for column in df.columns:
+                        df[column] = df[column].apply(lambda x: str(x) if isinstance(x, (list, dict)) else x)
+                        
+                    df.to_excel(writer, sheet_name=sheet_name, index=False)
+                    data_found = True
+                else:
+                    # Boş koleksiyon için bilgi notu içeren sayfa oluştur
+                    df = pd.DataFrame({'Durum': ['Bu koleksiyonda henüz veri yok.']})
+                    df.to_excel(writer, sheet_name=sheet_name, index=False)
+            except Exception as e:
+                # Hata olursa logla ama işlemi durdurma, diğer sayfaya geç
+                print(f"Hata ({col_name}): {e}")
+                continue
+
+    # 4. Dosyayı indirme formatına hazırla
+    output.seek(0)
+    
+    timestamp = datetime.now().strftime('%Y-%m-%d_%H-%M')
+    filename = f"translator_db_backup_{timestamp}.xlsx"
+    
+    response = HttpResponse(
+        output,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+
+    return response

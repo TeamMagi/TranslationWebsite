@@ -7,4 +7,7 @@ urlpatterns = [
     
     # Yönetim Sayfası
     path('yonetim/', views.data_management, name='manage'),
+
+    # Excel'e Aktarma
+    path('export-excel/', views.export_db_to_excel, name='export_excel')
 ]
