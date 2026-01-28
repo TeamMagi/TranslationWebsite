@@ -75,7 +75,27 @@ check_negation(Word, Word, false).
 
 % --- ZAMAN VE KÖK BULMA ---
 
-% 1. yor daralması (geliyorum -> gel + iyor + um)
+% 1. GEÇMİŞ ZAMAN ÖNCELİKLİ (gittim, geldim, yaptım gibi)
+% Geçmiş zaman ekleri: di, dı, du, dü, ti, tı, tu,tü
+find_tense_and_root(Word, Root, past_simple, Remainder) :-
+    safe_atom_string(Word, WordStr),
+    % Önce suffix'i bul
+    kb_dynamic:tense_suffix(Suffix, past_simple, _Priority),
+    safe_atom_string(Suffix, SufStr),
+    string_length(SufStr, L), L > 0,
+    sub_string(WordStr, Before, L, After, SufStr), Before > 0,
+    sub_string(WordStr, 0, Before, _, RootStr),
+    nonvar(RootStr),
+    % Kökü eşleştir
+    find_matching_root(RootStr, Root),
+    % Remainder'ı al
+    (   sub_string(WordStr, _, After, 0, RemStr),
+        nonvar(RemStr)
+    ->  safe_string_atom(RemStr, Remainder)
+    ;   Remainder = ''
+    ).
+
+% 2. yor daralması (geliyorum -> gel + iyor + um)
 find_tense_and_root(Word, Root, Tense, Remainder) :-
     safe_atom_string(Word, WordStr),
     sub_string(WordStr, Before, 3, After, "yor"), Before > 0,
@@ -98,10 +118,11 @@ find_tense_and_root(Word, Root, Tense, Remainder) :-
     ;   Remainder = ''
     ), !.
 
-% 2. Genel zaman ekleri (geldim, geleceğim, geldi)
+% 3. Genel zaman ekleri (geleceğim, gelirim gibi)
 find_tense_and_root(Word, Root, Tense, Remainder) :-
     safe_atom_string(Word, WordStr),
     kb_dynamic:tense_suffix(Suffix, Tense),
+    Tense \= past_simple,  % Geçmiş zaman dışındakiler
     safe_atom_string(Suffix, SufStr),
     string_length(SufStr, L), L > 0,
     sub_string(WordStr, Before, L, After, SufStr), Before > 0,
@@ -115,7 +136,7 @@ find_tense_and_root(Word, Root, Tense, Remainder) :-
         Remainder = ''
     ), !.
 
-% 3. Fallback "yor" varyantı
+% 4. Fallback "yor" varyantı
 find_tense_and_root(Word, Root, present_continuous, Remainder) :-
     safe_atom_string(Word, WordStr),
     sub_string(WordStr, Before, 3, After, "yor"), Before > 0,
@@ -132,19 +153,97 @@ find_tense_and_root(Word, Root, present_continuous, Remainder) :-
     ;   Remainder = ''
     ), !.
 
-% 4. KRİTİK: Basit fiil kökü (gel, yap, al, koş)
+% 5. KRİTİK: Basit fiil kökü (gel, yap, al, koş)
 find_tense_and_root(Word, Root, aorist, '') :-
     kb_dynamic:verb_root(Word, _, _),
     Root = Word, !.
 
 % --- KÖK EŞLEŞTİRME ---
+% Öncelik sırası:
+% 1. Türkçe düzensiz kök değişimleri (örn: gid -> git)
+% 2. Direkt kök eşleşmesi
+% 3. Tekrarlı ünsüz kontrolü (gitt -> git)
+% 4. Yumuşak ünsüz kontrolü (geld -> gel)
+% 5. Sert ünsüz kontrolü (gitmiş için git)
+
+% 1. Düzensiz kök değişimleri önce
 find_matching_root(Str, Root) :-
     nonvar(Str),
-    kb_dynamic:turkish_irregular_root(Str, Root), !.
+    safe_string_atom(Str, StrAtom),
+    kb_dynamic:turkish_irregular_root(StrAtom, Root), !.
+
+% 2. Direkt eşleşme
 find_matching_root(Str, Root) :-
     nonvar(Str),
     safe_string_atom(Str, Root),
     kb_dynamic:verb_root(Root, _, _), !.
+
+% 3. Tekrarlı ünsüz kontrolü (gitt -> git, yapp -> yap)
+% Geçmiş zaman için önemli: gittim -> gitt + i + m
+find_matching_root(Str, Root) :-
+    nonvar(Str),
+    safe_atom_string(Str, StrS),
+    string_length(StrS, Len),
+    Len > 1,
+    LastIdx is Len - 1,
+    SecondLastIdx is Len - 2,
+    sub_string(StrS, LastIdx, 1, 0, LastChar),
+    sub_string(StrS, SecondLastIdx, 1, 1, SecondLastChar),
+    % Son iki harf aynı mı? (tekrarlı ünsüz)
+    LastChar = SecondLastChar,
+    % Ünsüz mü kontrol et
+    member(LastChar, ["t", "p", "k", "ç", "d", "b", "g", "c"]),
+    % Bir tanesini kaldır
+    sub_string(StrS, 0, LastIdx, 1, BaseStr),
+    nonvar(BaseStr),
+    safe_string_atom(BaseStr, BaseAtom),
+    kb_dynamic:verb_root(BaseAtom, _, _),
+    Root = BaseAtom, !.
+
+% 4. Yumuşak ünsüz kontrolü (geld -> gel)
+find_matching_root(Str, Root) :-
+    nonvar(Str),
+    safe_atom_string(Str, StrS),
+    string_length(StrS, Len),
+    Len > 1,
+    LastIdx is Len - 1,
+    sub_string(StrS, LastIdx, 1, 0, LastChar),
+    member(LastChar, ["d", "b", "c", "ğ"]), % Yumuşak ünsüzler
+    sub_string(StrS, 0, LastIdx, 1, BaseStr),
+    nonvar(BaseStr),
+    safe_string_atom(BaseStr, BaseAtom),
+    kb_dynamic:verb_root(BaseAtom, _, _),
+    Root = BaseAtom, !.
+
+% 5. Sert ünsüz kontrolü (gitmiş için git)
+find_matching_root(Str, Root) :-
+    nonvar(Str),
+    safe_atom_string(Str, StrS),
+    string_length(StrS, Len),
+    Len > 1,
+    LastIdx is Len - 1,
+    sub_string(StrS, LastIdx, 1, 0, LastChar),
+    member(LastChar, ["t", "p", "ç", "k"]), % Sert ünsüzler
+    sub_string(StrS, 0, LastIdx, 1, BaseStr),
+    nonvar(BaseStr),
+    safe_string_atom(BaseStr, BaseAtom),
+    kb_dynamic:verb_root(BaseAtom, _, _),
+    Root = BaseAtom, !.
+
+% 6. Son harfi kaldırarak deneme (genel fallback)
+find_matching_root(Str, Root) :-
+    nonvar(Str),
+    safe_atom_string(Str, StrS),
+    string_length(StrS, Len),
+    Len > 1,
+    LastIdx is Len - 1,
+    sub_string(StrS, 0, LastIdx, 1, BaseStr),
+    nonvar(BaseStr),
+    safe_string_atom(BaseStr, BaseAtom),
+    kb_dynamic:verb_root(BaseAtom, _, _),
+    Root = BaseAtom, !.
+
+% 7. Hiçbir kural işe yaramazsa, string'i olduğu gibi döndür
 find_matching_root(Str, Root) :-
     nonvar(Str),
     safe_string_atom(Str, Root).
