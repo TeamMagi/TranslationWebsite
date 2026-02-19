@@ -17,11 +17,11 @@ AI Model:
 - Model dosyaları proje kökündeki ai_models/final_marian_model/ klasörüne kaydedilir
 
 Kullanım:
-    python setup_mongodb.py --init     # Tüm koleksiyonları oluştur ve doldur
-    python setup_mongodb.py --clear    # Tüm verileri sil
-    python setup_mongodb.py --export   # Mock data'yı JSON olarak export et
-    python setup_mongodb.py --model    # AI modelini indir (Hugging Face'den)
-    python setup_mongodb.py --all      # Hem veritabanı hem model kurulumu
+    python setup.py --init     # Tüm koleksiyonları oluştur ve doldur
+    python setup.py --clear    # Tüm verileri sil
+    python setup.py --export   # Mock data'yı JSON olarak export et
+    python setup.py --model    # AI modelini indir (Hugging Face'den)
+    python setup.py --all      # Hem veritabanı hem model kurulumu
 """
 
 import sys

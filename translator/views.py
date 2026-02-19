@@ -71,11 +71,11 @@ def get_engine():
             # MongoDB bağlantısını kontrol et
             db = get_mongo_db()
             if db is not None:
-                print("✓ MongoDB bağlantısı başarılı")
+                print("[OK] MongoDB baglantisi basarili")
                 collections = db.list_collection_names()
                 print(f"  Mevcut koleksiyonlar: {', '.join(collections)}")
             else:
-                print("⚠ MongoDB bağlantısı yok - Sadece AI kullanılabilir")
+                print("[UYARI] MongoDB baglantisi yok - Sadece AI kullanilabilir")
 
             # Motoru mongo_api modülü ile başlat
             engine_instance = TranslatorEngine(mongo_api=mongo_api_module)
@@ -83,7 +83,7 @@ def get_engine():
             print("="*70 + "\n")
 
         except Exception as e:
-            print(f"\n❌ KRİTİK HATA: Motor başlatılamadı: {e}")
+            print(f"\n[HATA] KRITIK HATA: Motor baslatilamadi: {e}")
             import traceback
             print(traceback.format_exc())
             return None
@@ -101,7 +101,10 @@ def reload_engine():
         try:
             engine_instance.reload_data(mongo_api_module)
             return True
-        except:
+        except Exception as e:
+            print(f"❌ Motor yeniden yükleme hatası: {e}")
+            import traceback
+            print(traceback.format_exc())
             return False
     return False
 

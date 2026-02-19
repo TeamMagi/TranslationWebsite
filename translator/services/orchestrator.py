@@ -133,11 +133,21 @@ class TranslatorEngine:
         """
         MongoDB verilerini yeniden yükler (veri güncellendiğinde).
         """
-        logger.info("Veriler yeniden yükleniyor...")
+        logger.info("=" * 70)
+        logger.info("🔄 VERİLER YENİDEN YÜKLENİYOR")
+        logger.info("=" * 70)
         try:
             from .prolog_service import PrologService
         except ImportError:
             from translator.services.prolog_service import PrologService
         
+        # Yeni Prolog servisi oluştur ve mevcut instance'ı güncelle
         self.prolog = PrologService(mongo_api=mongo_api)
-        logger.info("✓ Veriler yeniden yüklendi")
+        
+        if self.prolog.loaded:
+            logger.info("✓ Veriler başarıyla yeniden yüklendi")
+            logger.info("=" * 70)
+        else:
+            logger.error("❌ Veriler yüklenirken hata oluştu")
+            logger.info("=" * 70)
+            raise Exception("Prolog verileri yüklenemedi")

@@ -1,7 +1,7 @@
 :- encoding(utf8).
 :- module(tr_nouns, [
     analyze_noun/2,
-    find_noun_root/5
+    find_noun_root/6
 ]).
 
 :- use_module('../kb/kb_dynamic').
