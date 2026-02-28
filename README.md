@@ -1,10 +1,10 @@
-# Hibrit TR → EN Çeviri (Prolog + MarianMT) — Django Web App
+# Hibrit TR → EN Çeviri (Prolog + NLLB-200) — Django Web App
 
-Türkçe cümleleri İngilizce’ye çeviren **hibrit** bir çeviri sistemi.
+Türkçe cümleleri İngilizce'ye çeviren **hibrit** bir çeviri sistemi.
 
-- **Katman 1 (Prolog / Rule-Based):** Kural tabanlı çeviri + MongoDB sözlük/morfoloji verisi
-- **Katman 2 (AI / MarianMT):** Prolog sonuç üretemezse **MarianMT (Transformers)** modeli devreye girer
-- Arayüzde sonuç kutusunda **çevirinin kaynağı** (Prolog mu, AI mı) gösterilebilir.
+- **Katman 1 (Prolog / Kural Tabanlı):** Modüler SWI-Prolog motoru + MongoDB'den dinamik olarak yüklenen sözlük ve morfoloji verisi
+- **Katman 2 (AI / NLLB-200):** Prolog başarısız olursa **Meta NLLB-200 (Transformers)** modeli devreye girer
+- Arayüzde çevirinin **hangi katmandan geldiği** (Prolog / AI) gösterilir
 
 ---
 
@@ -13,13 +13,11 @@ Türkçe cümleleri İngilizce’ye çeviren **hibrit** bir çeviri sistemi.
 - [Hızlı Başlangıç](#hızlı-başlangıç)
 - [Kurulum](#kurulum)
   - [Gereksinimler](#gereksinimler)
-  - [Projeyi İndirme](#projeyi-i̇ndirme)
   - [Python Ortamı](#python-ortamı)
-  - [requirements.txt](#requirementstxt)
 - [Veritabanı ve Model Kurulumu (setup.py)](#veritabanı-ve-model-kurulumu-setuppy)
 - [Projeyi Başlatma](#projeyi-başlatma)
 - [Kullanım](#kullanım)
-- [Model Konumu](#model-konumu)
+- [MongoDB Koleksiyonları](#mongodb-koleksiyonları)
 - [Dosya Yapısı](#dosya-yapısı)
 - [Mimari](#mimari)
 - [Troubleshooting](#troubleshooting)
@@ -28,17 +26,18 @@ Türkçe cümleleri İngilizce’ye çeviren **hibrit** bir çeviri sistemi.
 ---
 
 ## Özellikler
-- Hibrit orkestrasyon: **Prolog → başarısızsa AI**
-- MongoDB ile dinamik sözlük/morfoloji verisi
-- Django arayüz: TR giriş → EN sonuç
-- AI tarafında alternatif çeviri listesi (beam çıktıları)
-- Model klasörü proje içinde: `ai_models/final_marian_model/`
+- Hibrit orkestrasyon: **Prolog → başarısızsa AI (NLLB-200)**
+- Singleton `TranslatorEngine`: motor uygulama ömrü boyunca yalnızca bir kez başlatılır
+- MongoDB ile dinamik sözlük/morfoloji/sözdizimi verisi; veri değişikliği sonrası hot-reload desteği
+- **Modüler Prolog KB:** fiil, isim, cümle, fonetik, morfoloji ve İngilizce kurallar ayrı dosyalarda
+- `PrologDataLoader`: MongoDB koleksiyonlarını Prolog `assertz` fact'lerine dönüştürür
+- Yönetim arayüzü (`management.html`): kelime/kök ekleme, silme ve veriyi yeniden yükleme
+- AI tarafında **beam search** ile alternatif çeviri adayları
+- Model klasörü: `ai_models/nllb_600M/`
 
 ---
 
 ## Hızlı Başlangıç
-
-Aşağıdaki akış “kurulum + veri + model + çalıştırma” için en kısa yoldur:
 
 ```bash
 # 1) Repoyu klonla
@@ -56,13 +55,12 @@ pip install -r requirements.txt
 # 4) MongoDB çalıştır (local/Atlas)
 # (MongoDB servisinin açık olduğundan emin olun)
 
-# 5) DB + model kur (tek komut)
+# 5) DB + AI modeli kur (tek komut)
 python setup.py --all
 
 # 6) Django uygulamasını başlat
 python manage.py migrate
 python manage.py runserver
-
 ```
 
 ---
@@ -71,56 +69,48 @@ python manage.py runserver
 
 ### Gereksinimler
 
-* **Python 3.10+**
-* **MongoDB** (local veya Atlas)
-* **SWI-Prolog** (PySWIP'in çalışması için sistemde kurulu ve PATH'e ekli olmalı)
-
-### Projeyi İndirme
-
-```bash
-git clone <repo-url>
-cd <repo-klasoru>
-
-```
+| Gereksinim | Notlar |
+|---|---|
+| **Python 3.10+** | |
+| **MongoDB** | Local veya Atlas |
+| **SWI-Prolog** | Kurulu ve `PATH`'e ekli olmalı; PySWIP'in çalışması için gerekli |
 
 ### Python Ortamı
 
 **Windows:**
-
 ```bash
 python -m venv .venv
 .venv\Scripts\activate
-
 ```
 
 **macOS / Linux:**
-
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-
 ```
-**Kurulum:**
 
+**Bağımlılıkları yükle:**
 ```bash
 pip install -r requirements.txt
-
 ```
 
-> **Not:** Torch tarafında Windows + CUDA kullanıyorsan, CUDA uyumlu torch kurulumu gerekebilir.
+> **Not:** Windows + CUDA kullanıyorsan, CUDA uyumlu `torch` kurulumu gerekebilir.
+> **Not:** `requirements.txt` içindeki yorum `# AI model (MarianMT / Transformers)` eski; model NLLB-200'dür.
 
 ---
 
 ## Veritabanı ve Model Kurulumu (setup.py)
 
-Bu projede hem MongoDB verisini kurmak hem de AI modelini indirmek için `setup.py` scripti kullanılır.
+`setup.py`, MongoDB verilerini ve AI modelini kurmak için kullanılan tek komut noktasıdır.
 
-### Script ne yapar?
+### Ne yapar?
 
-* `--init`: MongoDB veritabanını oluşturur ve mock/seed verilerini koleksiyonlara yazar.
-* `--model`: Hugging Face’ten MarianMT modelini indirir ve projeye kaydeder.
-* `--all`: `--init` + `--model` işlemlerini birlikte yapar.
-* `--check`: DB ve model kurulum durumunu kontrol eder.
+| Flag | Açıklama |
+|---|---|
+| `--init` | MongoDB veritabanını oluşturur, tüm koleksiyonlara seed verisi yazar |
+| `--model` | Hugging Face'ten NLLB-200 modelini indirir ve `ai_models/nllb_600M/` altına kaydeder |
+| `--all` | `--init` + `--model` işlemlerini birlikte yapar |
+| `--check` | DB ve model kurulum durumunu kontrol eder |
 
 ### Kullanım (Örnekler)
 
@@ -129,34 +119,29 @@ python setup.py --init
 python setup.py --model
 python setup.py --all
 python setup.py --check
-
 ```
 
 ### Opsiyonel Parametreler
 
 ```bash
 python setup.py --uri mongodb://localhost:27017/ --db translator_db
-python setup.py --model-id g0rkm/final_marian_model
-python setup.py --model-path ai_models/final_marian_model
-
+python setup.py --model-id facebook/nllb-200-distilled-600M
+python setup.py --model-path ai_models/nllb_600M
 ```
 
 ### Model Kaynağı (Hugging Face)
 
-[https://huggingface.co/g0rkm/final_marian_model](https://huggingface.co/g0rkm/final_marian_model)
+[https://huggingface.co/facebook/nllb-200-distilled-600M](https://huggingface.co/facebook/nllb-200-distilled-600M)
 
-Script, modeli indirip `ai_models/final_marian_model/` altına tokenizer + ağırlıkları kaydeder.
+Script, modeli indirip `ai_models/nllb_600M/` altına tokenizer + ağırlıkları kaydeder.
 
 ---
 
 ## Projeyi Başlatma
 
-Veritabanı ve model hazırlandıktan sonra:
-
 ```bash
 python manage.py migrate
 python manage.py runserver
-
 ```
 
 Tarayıcıda şuraya gidin: `http://127.0.0.1:8000/`
@@ -165,33 +150,58 @@ Tarayıcıda şuraya gidin: `http://127.0.0.1:8000/`
 
 ## Kullanım
 
+### Çeviri Arayüzü (`/`)
 1. Ana sayfada Türkçe cümle girin.
 2. **Çevir** butonuna basın.
 3. Sistem sırasıyla:
-* **Prolog katmanı** çeviriyi dener.
-* Prolog başarısızsa **AI modele** geçer.
+   - **Prolog katmanı** çeviriyi dener.
+   - Prolog başarısızsa **AI modele (NLLB-200)** geçilir.
+4. İngilizce sonuç + (varsa) AI alternatifleri gösterilir.
+5. Sonuç kutusunda çevirinin kaynağı (`Prolog KB` veya `AI Model (NLLB-200)`) belirtilir.
 
+### Yönetim Arayüzü (`/management/`)
+- Kelime, fiil kökü, isim kökü ekleme/silme
+- MongoDB koleksiyonlarını listeleme
+- Veriyi yeniden yükleme (Prolog KB hot-reload)
 
-4. İngilizce sonuç kutusunda çıktı + (varsa) alternatifler görünür.
-5. Sonuç kutusunda “Prolog çıktısı” veya “Prolog kararsız, yapay zeka devreye giriyor” mesajıyla kaynak gösterilir.
+---
+
+## MongoDB Koleksiyonları
+
+`PrologDataLoader` aşağıdaki koleksiyonları Prolog fact'lerine dönüştürür:
+
+| Koleksiyon | Prolog Fact | Açıklama |
+|---|---|---|
+| `words` | `meaning_fact/5` | TR→EN kelime anlamları, POS, frekans |
+| `verb_roots` | `verb_root/3` | Fiil kökleri (TR, EN, kategori) |
+| `noun_roots` | `noun_root/5` | İsim kökleri (tekil, çoğul, semantik) |
+| `tense_suffixes` | `tense_suffix/3` | Zaman ekleri |
+| `person_suffixes` | `person_suffix/4` | Kişi ekleri |
+| `copula_suffixes` | `copula_suffix/4` | Ek fiil ekleri |
+| `negation_suffixes` | `negation_suffix/2` | Olumsuzluk ekleri |
+| `case_suffixes` | `case_suffix/4` | Hal ekleri |
+| `auxiliary_verbs` | `auxiliary_verb/5` | Yardımcı fiiller |
+| `irregular_verbs` | `irregular_verb/4` | Düzensiz İngilizce fiiller |
+| `turkish_irregular_roots` | `turkish_irregular_root/2` | Türkçe düzensiz kökler |
+| `question_particles` | `question_particle/1` | Soru ekleri |
+| `collocations` | `collocation_fact/3` | Sözcük birliktelikleri |
+| `ngrams` | `ngram_fact/2` | N-gram olasılıkları |
+| `frequencies` / `words` | `word_freq_fact/2` | Kelime frekansları |
 
 ---
 
 ## Model Konumu
 
-Modelin beklenen yeri:
-`<proje-kökü>/ai_models/final_marian_model/`
-
-Bu klasörde tipik olarak şu dosyalar bulunur:
-
-* `config.json`
-* `generation_config.json`
-* `model.safetensors`
-* `source.spm`
-* `target.spm`
-* `vocab.json`
-* `tokenizer_config.json`
-* `special_tokens_map.json`
+```
+<proje-kökü>/ai_models/nllb_600M/
+├── config.json
+├── generation_config.json
+├── model.safetensors
+├── sentencepiece.bpe.model
+├── tokenizer.json
+├── tokenizer_config.json
+└── special_tokens_map.json
+```
 
 ---
 
@@ -199,25 +209,42 @@ Bu klasörde tipik olarak şu dosyalar bulunur:
 
 ```text
 <repo>/
-├─ manage.py
-├─ requirements.txt
-├─ setup.py                <-- (Veri ve Model Kurulum Scripti)
-├─ ai_models/
-│  └─ final_marian_model/
-│     ├─ config.json
-│     ├─ model.safetensors
-│     ├─ source.spm
-│     ├─ target.spm
-│     └─ ...
-└─ translator/
-   ├─ views.py
-   ├─ templates/
-   │  └─ translation.html
-   └─ services/
-      ├─ orchestrator.py
-      ├─ prolog_service.py
-      └─ ai_service.py
-
+├── manage.py
+├── requirements.txt
+├── setup.py                   <-- DB + Model Kurulum Scripti
+├── ai_models/
+│   └── nllb_600M/
+│       ├── config.json
+│       ├── model.safetensors
+│       ├── sentencepiece.bpe.model
+│       └── ...
+├── ceviri_projesi/            <-- Django proje ayarları
+└── translator/
+    ├── views.py               <-- Çeviri + Yönetim view'ları
+    ├── urls.py
+    ├── mongo_api.py           <-- MongoDB bağlantı yardımcısı
+    ├── templates/
+    │   ├── base.html
+    │   ├── translation.html   <-- Çeviri arayüzü
+    │   └── management.html    <-- Yönetim arayüzü
+    ├── prolog/
+    │   ├── kb/
+    │   │   └── kb_dynamic.pl  <-- Dinamik KB (assertz/retract)
+    │   ├── turkish/
+    │   │   ├── tr_verbs.pl    <-- Fiil analizi
+    │   │   ├── tr_nouns.pl    <-- İsim analizi
+    │   │   ├── tr_sentence.pl <-- Cümle yapısı
+    │   │   ├── tr_phonology.pl<-- Fonetik uyum
+    │   │   └── morphology.pl  <-- Morfoloji kuralları
+    │   ├── english/
+    │   │   └── en_rules.pl    <-- İngilizce üretim kuralları
+    │   └── main/
+    │       └── que_translator.pl <-- Ana çeviri yüklemesi
+    └── services/
+        ├── orchestrator.py    <-- Hibrit motor (Singleton)
+        ├── prolog_service.py  <-- Prolog KB yönetimi
+        ├── prolog_data_loader.py <-- MongoDB → Prolog fact yükleyici
+        └── ai_service.py      <-- NLLB-200 çeviri servisi
 ```
 
 ---
@@ -228,31 +255,48 @@ Bu klasörde tipik olarak şu dosyalar bulunur:
 Browser (UI)
    │
    ▼
-Django View (POST /)
+Django View  (POST /)
    │
    ▼
-TranslatorEngine (Orchestrator)
-   ├─ PrologService.translate()   → Başarılıysa sonucu döndür
-   └─ AIModelService.translate()  → Prolog başarısızsa fallback
-
+TranslatorEngine — Singleton Orchestrator
+   │
+   ├─[1] PrologService.translate()
+   │      │
+   │      ├─ Prolog KB (modüler .pl dosyaları)
+   │      └─ PrologDataLoader ← MongoDB koleksiyonları
+   │          (başlangıçta + yönetim reload'unda yüklenir)
+   │
+   └─[2] AIModelService.translate()   ← Prolog başarısızsa fallback
+          │
+          └─ NLLB-200 (facebook/nllb-200-distilled-600M)
+             ai_models/nllb_600M/
 ```
+
+**Veri akışı — Prolog katmanı:**
+1. Uygulama başlarken `PrologService` altı Prolog modülünü (`consult`) yükler.
+2. `PrologDataLoader`, MongoDB koleksiyonlarını okur ve `assertz` ile KB'ye yazar.
+3. Her çeviri isteğinde `que_translator:cevir/2` yüklemi çağrılır.
+4. Sonuç geçerliyse orchestrator bunu döndürür; değilse AI'ya geçer.
 
 ---
 
 ## Troubleshooting
 
-**1) Tokenizer “source.spm not found” / Yükleme hatası**
+**1) Tokenizer / Model yükleme hatası**
+- `ai_models/nllb_600M/` içinde `sentencepiece.bpe.model` ve `config.json` olduğundan emin olun.
+- Windows'ta model yolu Türkçe karakter içeriyorsa (ör. OneDrive/Masaüstü) SentencePiece dosyayı bulamayabilir.
+- **Çözüm:** Projeyi ASCII karakter içeren yola taşıyın (ör. `C:\projects\...`) veya `--model-path` ile ASCII bir hedef verin.
 
-* `ai_models/final_marian_model/` içinde `source.spm` ve `target.spm` olduğundan emin olun.
-* Windows’ta bazı durumlarda model yolu Türkçe karakter içeriyorsa (ör. OneDrive/Masaüstü) SentencePiece dosyayı bulamayabilir.
-* **Çözüm:** Projeyi/modeli ASCII karakter içeren bir yola taşıyın (ör. `C:\projects\...`) veya `--model-path` ile ASCII bir hedef verin.
-
-**2) PySWIP/Prolog çalışmıyor**
-
-* SWI-Prolog kurulu değilse PySWIP bağlanamaz.
-* **Çözüm:** SWI-Prolog kurun → PATH’e ekleyin → terminali yeniden başlatın.
+**2) PySWIP / SWI-Prolog çalışmıyor**
+- SWI-Prolog kurulu değilse PySWIP bağlanamaz.
+- **Çözüm:** SWI-Prolog kurun → PATH'e ekleyin → terminali yeniden başlatın.
+- Prolog modüllerinden biri `bulunamadı` uyarısı veriyorsa `translator/prolog/` dizinindeki dosya yapısını kontrol edin.
 
 **3) MongoDB bağlantısı yok**
+- Mongo servisinin çalıştığını ve URI'nin doğru olduğunu kontrol edin.
+- `python setup.py --check` ile kurulum durumunu doğrulayın.
+- `prolog_service.py`'de `mongo_api` aktarılmadan başlatılırsa KB'ye veri yazılmaz; uygulama yalnızca statik Prolog kurallarıyla çalışır.
 
-* Mongo servisinin çalıştığını ve URI’nın doğru olduğunu kontrol edin.
-* `python setup.py --check` ile kurulum durumunu doğrulayın.
+**4) Yeni eklenen kelime çeviride tanınmıyor**
+- Yönetim arayüzünden kelimeyi ekledikten sonra **"Veriyi Yeniden Yükle"** butonuna basın.
+- Bu işlem `TranslatorEngine.reload_data()` → `PrologService` yeniden başlatma → `PrologDataLoader.load_all_data()` zincirini tetikler.

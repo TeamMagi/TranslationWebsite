@@ -2,6 +2,7 @@
 
 :- module(en_rules, [
     conjugate_english/6,
+    conjugate_verb_only/6,
     build_question/5,
     get_present_participle/2,
     get_past_simple/3,
@@ -25,6 +26,17 @@ build_sentence(Subject, Tense, Person, Plurality, Negation, VerbForm, Result) :-
         Aux \= ''
     ->  format(atom(Result), "~w ~w ~w", [Subject, Aux, VerbForm])
     ;   format(atom(Result), "~w ~w", [Subject, VerbForm])
+    ).
+
+% =============================================================================
+% SADECE FİİL ÇEKİMİ (Explicit özne cümlede zaten var — subject eklenmez)
+% =============================================================================
+conjugate_verb_only(Verb, Tense, Person, Plurality, Negation, Result) :-
+    get_verb_form(Verb, Tense, Person, Plurality, Negation, VerbForm),
+    (   kb_dynamic:auxiliary_verb(Tense, Person, Plurality, Negation, Aux),
+        Aux \= ''
+    ->  format(atom(Result), "~w ~w", [Aux, VerbForm])
+    ;   Result = VerbForm
     ).
 
 % =============================================================================

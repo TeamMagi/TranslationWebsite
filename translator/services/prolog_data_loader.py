@@ -69,8 +69,17 @@ class PrologDataLoader:
 
         verb_suffixes = [
             "iyorum", "iyorsun", "iyor",
+            "ıyorum", "ıyorsun", "ıyor",
+            "uyorum", "uyorsun", "uyor",
+            "üyorum", "üyorsun", "üyor",
             "iyordu", "ıyordu", "uyordu", "üyordu",
+            "miyor", "mıyor", "muyor", "müyor",
+            "miyorum", "mıyorum", "muyorum", "müyorum",
             "eceğim", "acağım", "ecek", "acak",
+            "meyecek", "mayacak",
+            "medi", "madı",
+            "mez", "maz",
+            "me", "ma",
             "dim", "din", "di",
             "im", "ım", "um", "üm",
             "sin", "sın", "sun", "sün",
@@ -498,8 +507,8 @@ class PrologDataLoader:
             count = 0
             for doc in col.find():
                 # örnek alan isimleri değişebilir; sizde nasıl ise uyarlayın
-                src = (doc.get("source") or doc.get("from") or doc.get("narrow") or "").strip()
-                root = (doc.get("root") or doc.get("to") or doc.get("wide") or "").strip()
+                src = (doc.get("source") or doc.get("from") or doc.get("narrow") or doc.get("alternate") or "").strip()
+                root = (doc.get("root") or doc.get("to") or doc.get("wide") or doc.get("canonical") or "").strip()
                 if src and root:
                     q = (
                         "assertz(kb_dynamic:turkish_irregular_root("

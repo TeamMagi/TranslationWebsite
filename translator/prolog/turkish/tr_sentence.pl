@@ -30,14 +30,59 @@ analyze_sentence([Word|Rest], [Analysis|RestAnalysis]) :-
     analyze_word_wrapper(Word, Analysis),
     analyze_sentence(Rest, RestAnalysis).
 
-% DÜZELTME BURADA: Bilinmeyen kelime için 'unknown' döndürme, direkt FAIL ver.
+% Önce zamir mi? → pronoun_fact ile yakala
 analyze_word_wrapper(Word, Result) :-
-    ( tr_verbs:analyze_turkish(Word, Res)
-    -> Result = Res
-    ;  tr_nouns:analyze_noun(Word, Res2)
-    -> Result = Res2
-    ;  fail  % <--- KRİTİK HAMLE: Tanımıyorsan başarısız ol!
-    ).
+    pronoun_fact(Word, Result), !.
+
+% Fiil analizi
+analyze_word_wrapper(Word, Result) :-
+    tr_verbs:analyze_turkish(Word, Res),
+    !,
+    Result = Res.
+
+% İsim analizi
+analyze_word_wrapper(Word, Result) :-
+    tr_nouns:analyze_noun(Word, Res2),
+    !,
+    Result = Res2.
+
+% Hiçbiri değilse → FAIL (cümle çevirisi AI'ya düşer)
+analyze_word_wrapper(_, _) :- fail.
+
+% =================================================================
+% TÜRKÇE KİŞİ ZAMİRLERİ
+% =================================================================
+% nominative (özne)
+pronoun_fact(ben,   [type:pronoun, eng:'I',       person:1, plurality:singular, case:nominative]).
+pronoun_fact(sen,   [type:pronoun, eng:you,        person:2, plurality:singular, case:nominative]).
+pronoun_fact(o,     [type:pronoun, eng:'he/she',   person:3, plurality:singular, case:nominative]).
+pronoun_fact(biz,   [type:pronoun, eng:we,         person:1, plurality:plural,   case:nominative]).
+pronoun_fact(siz,   [type:pronoun, eng:you,        person:2, plurality:plural,   case:nominative]).
+pronoun_fact(onlar, [type:pronoun, eng:they,       person:3, plurality:plural,   case:nominative]).
+
+% dative (yönelme hali: -e/-a)
+pronoun_fact(bana,  [type:pronoun, eng:me,         person:1, plurality:singular, case:dative]).
+pronoun_fact(sana,  [type:pronoun, eng:you,        person:2, plurality:singular, case:dative]).
+pronoun_fact(ona,   [type:pronoun, eng:'him/her',  person:3, plurality:singular, case:dative]).
+pronoun_fact(bize,  [type:pronoun, eng:us,         person:1, plurality:plural,   case:dative]).
+pronoun_fact(size,  [type:pronoun, eng:you,        person:2, plurality:plural,   case:dative]).
+pronoun_fact(onlara,[type:pronoun, eng:them,       person:3, plurality:plural,   case:dative]).
+
+% accusative (belirtme hali: -i/-ı/-u/-ü)
+pronoun_fact(beni,  [type:pronoun, eng:me,         person:1, plurality:singular, case:accusative]).
+pronoun_fact(seni,  [type:pronoun, eng:you,        person:2, plurality:singular, case:accusative]).
+pronoun_fact(onu,   [type:pronoun, eng:'him/her',  person:3, plurality:singular, case:accusative]).
+pronoun_fact(bizi,  [type:pronoun, eng:us,         person:1, plurality:plural,   case:accusative]).
+pronoun_fact(sizi,  [type:pronoun, eng:you,        person:2, plurality:plural,   case:accusative]).
+pronoun_fact(onları,[type:pronoun, eng:them,       person:3, plurality:plural,   case:accusative]).
+
+% ablative (ayrılma hali: -den/-dan)
+pronoun_fact(benden,[type:pronoun, eng:'from me',  person:1, plurality:singular, case:ablative]).
+pronoun_fact(senden,[type:pronoun, eng:'from you', person:2, plurality:singular, case:ablative]).
+pronoun_fact(ondan, [type:pronoun, eng:'from him/her', person:3, plurality:singular, case:ablative]).
+pronoun_fact(bizden,[type:pronoun, eng:'from us',  person:1, plurality:plural,   case:ablative]).
+pronoun_fact(sizden,[type:pronoun, eng:'from you', person:2, plurality:plural,   case:ablative]).
+pronoun_fact(onlardan,[type:pronoun, eng:'from them', person:3, plurality:plural, case:ablative]).
 
 is_question_particle(P) :- kb_dynamic:question_particle(P).
 is_adjective(Word, Eng) :- kb_dynamic:meaning_fact(Word, Eng, adj, _, _).

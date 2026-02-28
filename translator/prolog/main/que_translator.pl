@@ -34,61 +34,75 @@ tokenize_sentence(Sentence, []) :- var(Sentence).
 tokenize_sentence('', []).
 
 % --- CÜMLE İNŞASI ---
+% Explicit özne var mı kontrol et → varsa fiil içindeki pronoun'u atla
+
 build_english_sentence(Analyses, Out) :-
-    extract_verb(Analyses, VerbChunk, OtherAnalyses),
-    partition_roles(OtherAnalyses, VerbChunk, Subject, Object, Indirects),
+    extract_verb(Analyses, VerbAnalysis, EnRoot, OtherAnalyses),
+    partition_roles(OtherAnalyses, Subject, Object, Indirects),
+    
+    % Eğer cümlede açık özne varsa fiil Subject üretmeden oluşturulsun
+    ( Subject \= ''
+    ->  verb_chunk_no_subject(VerbAnalysis, EnRoot, VerbChunk)
+    ;   verb_chunk_with_subject(VerbAnalysis, EnRoot, VerbChunk)
+    ),
     
     ( Subject \= '' -> Parts1 = [Subject, VerbChunk] ; Parts1 = [VerbChunk] ),
-    ( Object \= ''  -> append(Parts1, [Object], Parts2) ; Parts2 = Parts1 ),
+    ( Object  \= '' -> append(Parts1, [Object],    Parts2) ; Parts2 = Parts1 ),
     ( Indirects \= [] -> append(Parts2, Indirects, FinalParts) ; FinalParts = Parts2 ),
     
     atomic_list_concat(FinalParts, ' ', Out).
 
 % --- FİİL İŞLEME ---
-extract_verb(Analyses, VP, Others) :-
+% extract_verb/4: VerbAnalysis + EnRoot + Others döndürür
+extract_verb(Analyses, VerbAnalysis, EnRoot, Others) :-
     select(A, Analyses, Others),
     member(root:TrRoot, A),
     kb_dynamic:verb_root(TrRoot, EnRoot, _),
-    translate_verb_phrase(A, EnRoot, VP), !.
+    VerbAnalysis = A, !.
 
-% DÜZELTME BURADA: 'is' fallback'ini kaldırdık. 
-% Fiil bulamazsa fail versin ki cevir/2 'Translation failed' desin.
-% extract_verb(Analyses, 'is', Analyses) :- !.  <-- BU SATIR SİLİNDİ
-
-translate_verb_phrase(A, EnRoot, VP) :-
+% Özne ile birlikte tam fiil cümlesi (I came, she goes...)
+verb_chunk_with_subject(A, EnRoot, VP) :-
     member(tense:Tense, A),
     member(person:Person, A),
     member(plurality:Plurality, A),
     ( member(negation:Neg, A) -> true ; Neg = false ),
-    
-    ( member(question:true, A) 
+    ( member(question:true, A)
     -> en_rules:build_question(EnRoot, Tense, Person, Plurality, VP)
     ;  en_rules:conjugate_english(EnRoot, Tense, Person, Plurality, Neg, VP)
     ).
 
-% --- ÖGE AYIRISTIRMA (PARTITIONING) ---
-partition_roles([], _, '', '', []).
+% Sadece fiil çekimi — özne yok (explicit özne cümlede var)
+verb_chunk_no_subject(A, EnRoot, VP) :-
+    member(tense:Tense, A),
+    member(person:Person, A),
+    member(plurality:Plurality, A),
+    ( member(negation:Neg, A) -> true ; Neg = false ),
+    en_rules:conjugate_verb_only(EnRoot, Tense, Person, Plurality, Neg, VP).
 
-partition_roles([A|Rest], VerbInfo, Subj, Obj, [Ind|RestInd]) :-
+% --- ÖGE AYIRISTIRMA (PARTITIONING) ---
+partition_roles([], '', '', []).
+
+partition_roles([A|Rest], Subj, Obj, [Ind|RestInd]) :-
     member(case:Case, A),
     member(Case, [dative, locative, ablative]),
     noun_phrase(A, Ind),
-    partition_roles(Rest, VerbInfo, Subj, Obj, RestInd), !.
+    partition_roles(Rest, Subj, Obj, RestInd), !.
 
-partition_roles([A|Rest], VerbInfo, Subj, Obj, Indirects) :-
+partition_roles([A|Rest], Subj, Obj, Indirects) :-
     member(case:accusative, A),
     noun_phrase(A, Obj),
-    partition_roles(Rest, VerbInfo, Subj, '', Indirects), !.
+    partition_roles(Rest, Subj, '', Indirects), !.
 
-partition_roles([A|Rest], VerbInfo, Subj, Obj, Indirects) :-
-    (member(case:nominative, A); \+ member(case:_, A)),
+partition_roles([A|Rest], Subj, Obj, Indirects) :-
+    (member(case:nominative, A) ; \+ member(case:_, A)),
     noun_phrase(A, Subj),
-    partition_roles(Rest, VerbInfo, '', Obj, Indirects), !.
-    
-partition_roles([_|Rest], VerbInfo, Subj, Obj, Ind) :-
-    partition_roles(Rest, VerbInfo, Subj, Obj, Ind).
+    partition_roles(Rest, '', Obj, Indirects), !.
+
+partition_roles([_|Rest], Subj, Obj, Ind) :-
+    partition_roles(Rest, Subj, Obj, Ind).
 
 % --- NOUN PHRASE ---
+% İsim ifadesi
 noun_phrase(A, Phrase) :-
     member(eng:Eng, A),
     \+ member(type:pronoun, A),
@@ -103,6 +117,18 @@ noun_phrase(A, Phrase) :-
        ; format(atom(Phrase), "~w ~w", [Prep, BasePhrase])
        )
     ; Phrase = BasePhrase
+    ).
+
+% Zamir ifadesi
+noun_phrase(A, Phrase) :-
+    member(type:pronoun, A),
+    member(eng:Eng, A),
+    ( member(case:Case, A)
+    -> case_preposition(Case, Prep),
+       ( Prep == '' -> Phrase = Eng
+       ; format(atom(Phrase), "~w ~w", [Prep, Eng])
+       )
+    ; Phrase = Eng
     ).
 
 possessive_pronoun("1s", my).

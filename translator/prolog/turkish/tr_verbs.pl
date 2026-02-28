@@ -37,13 +37,25 @@ analyze_turkish(Word, Analysis) :-
     Analysis = [root:Root, tense:Tense, person:Person, plurality:Plurality, negation:Negation].
 
 % --- OLUMSUZLUK ---
+
+% 1. Şimdiki zaman olumsuzluk: miyor, muyor, mıyor, müyor
 check_negation(Word, CleanWord, true) :-
     safe_atom_string(Word, WordStr),
-    (sub_string(WordStr, B, _, A, "miyor"); sub_string(WordStr, B, _, A, "muyor")), B>0,
+    (sub_string(WordStr, B, _, A, "miyor");
+     sub_string(WordStr, B, _, A, "muyor");
+     sub_string(WordStr, B, _, A, "mıyor");
+     sub_string(WordStr, B, _, A, "müyor")), B>0,
     sub_string(WordStr, 0, B, _, RootPart), sub_string(WordStr, _, A, 0, PersonPart),
-    string_concat(RootPart, "iyor", Temp), string_concat(Temp, PersonPart, New),
+    % Olumsuzluk eki kaldırıldıktan sonra doğru ünlüsel yor varyantını geri koy
+    (sub_string(WordStr, _, _, _, "miyor") -> string_concat(RootPart, "iyor", Temp)
+    ;sub_string(WordStr, _, _, _, "mıyor") -> string_concat(RootPart, "ıyor", Temp)
+    ;sub_string(WordStr, _, _, _, "muyor") -> string_concat(RootPart, "uyor", Temp)
+    ;string_concat(RootPart, "üyor", Temp)
+    ),
+    string_concat(Temp, PersonPart, New),
     safe_string_atom(New, CleanWord), !.
 
+% 2. Geçmiş zaman olumsuzluk: medi, madı
 check_negation(Word, CleanWord, true) :-
     safe_atom_string(Word, WordStr),
     (sub_string(WordStr, B, 4, A, "medi"); sub_string(WordStr, B, 4, A, "madı"); sub_string(WordStr, B, 4, A, "madi")), B>0,
@@ -51,6 +63,7 @@ check_negation(Word, CleanWord, true) :-
     string_concat(RootPart, "di", Temp), string_concat(Temp, PersonPart, New),
     safe_string_atom(New, CleanWord), !.
 
+% 3. Gelecek zaman olumsuzluk: meyecek, mayacak
 check_negation(Word, CleanWord, true) :-
     safe_atom_string(Word, WordStr),
     (sub_string(WordStr, B, 7, A, "meyecek"); sub_string(WordStr, B, 7, A, "mayacak")), B>0,
@@ -61,6 +74,7 @@ check_negation(Word, CleanWord, true) :-
     ),
     string_concat(Temp, PersonPart, New), safe_string_atom(New, CleanWord), !.
 
+% 4. Geniş zaman olumsuzluk: mez, maz
 check_negation(Word, CleanWord, true) :-
     safe_atom_string(Word, WordStr),
     (sub_string(WordStr, B, 3, A, "mez"); sub_string(WordStr, B, 3, A, "maz")), B>0,
@@ -71,6 +85,18 @@ check_negation(Word, CleanWord, true) :-
     ),
     string_concat(Temp, PersonPart, New), safe_string_atom(New, CleanWord), !.
 
+% 5. Emir kipi olumsuzluk: gitme, gelme (kök + me/ma)
+check_negation(Word, CleanWord, true) :-
+    safe_atom_string(Word, WordStr),
+    string_length(WordStr, Len), Len > 2,
+    (sub_string(WordStr, _, 2, 0, "me"); sub_string(WordStr, _, 2, 0, "ma")),
+    sub_string(WordStr, 0, _, 2, RootPart),
+    string_length(RootPart, RL), RL > 0,
+    safe_string_atom(RootPart, RootAtom),
+    kb_dynamic:verb_root(RootAtom, _, _),
+    CleanWord = RootAtom, !.
+
+% 6. Olumsuzluk yok
 check_negation(Word, Word, false).
 
 % --- ZAMAN VE KÖK BULMA ---
@@ -86,8 +112,9 @@ find_tense_and_root(Word, Root, past_simple, Remainder) :-
     sub_string(WordStr, Before, L, After, SufStr), Before > 0,
     sub_string(WordStr, 0, Before, _, RootStr),
     nonvar(RootStr),
-    % Kökü eşleştir
+    % Kökü eşleştir VE geçerli fiil kökü olduğunu doğrula
     find_matching_root(RootStr, Root),
+    kb_dynamic:verb_root(Root, _, _),
     % Remainder'ı al
     (   sub_string(WordStr, _, After, 0, RemStr),
         nonvar(RemStr)
@@ -107,8 +134,8 @@ find_tense_and_root(Word, Root, Tense, Remainder) :-
     nonvar(Base),
     string_concat(Base, WideChar, RealRootStr),
     nonvar(RealRootStr),
-    safe_string_atom(RealRootStr, RealRootAtom),
-
+    % find_matching_root kullanarak düzensiz kök eşleştirmesi de yap
+    find_matching_root(RealRootStr, RealRootAtom),
     kb_dynamic:verb_root(RealRootAtom, _, _),
 
     Root = RealRootAtom, Tense = present_continuous,
@@ -121,19 +148,21 @@ find_tense_and_root(Word, Root, Tense, Remainder) :-
 % 3. Genel zaman ekleri (geleceğim, gelirim gibi)
 find_tense_and_root(Word, Root, Tense, Remainder) :-
     safe_atom_string(Word, WordStr),
-    kb_dynamic:tense_suffix(Suffix, Tense),
+    % tense_suffix/3 kullanarak tüm suffix varyantlarını dene (backtracking ile)
+    kb_dynamic:tense_suffix(Suffix, Tense, _Priority),
     Tense \= past_simple,  % Geçmiş zaman dışındakiler
     safe_atom_string(Suffix, SufStr),
     string_length(SufStr, L), L > 0,
     sub_string(WordStr, Before, L, After, SufStr), Before > 0,
     sub_string(WordStr, 0, Before, _, RootStr),
     nonvar(RootStr),
+    find_matching_root(RootStr, Root),
+    % Geçerli fiil kökü olduğunu doğrula
+    kb_dynamic:verb_root(Root, _, _),
     (   sub_string(WordStr, _, After, 0, RemStr),
         nonvar(RemStr)
-    ->  find_matching_root(RootStr, Root),
-        safe_string_atom(RemStr, Remainder)
-    ;   find_matching_root(RootStr, Root),
-        Remainder = ''
+    ->  safe_string_atom(RemStr, Remainder)
+    ;   Remainder = ''
     ), !.
 
 % 4. Fallback "yor" varyantı
