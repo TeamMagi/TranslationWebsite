@@ -7,8 +7,10 @@ pymongo[srv]>=4.6,<5.0
 # Prolog bridge
 pyswip>=0.2.11
 
-# AI model (MarianMT / Transformers)
-transformers>=4.36,<5.0
+# AI model (NLLB-200 / Transformers)
+# Not: transformers 4.40.x NLLB modelleri için en stabil versiyon
+# 4.41+ versiyonlarında M2M100/NLLB ile uyumluluk sorunları var
+transformers>=4.36,<4.41
 torch>=2.1,<3.0
 sentencepiece>=0.1.99
 safetensors>=0.4.0

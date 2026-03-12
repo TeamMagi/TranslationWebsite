@@ -115,7 +115,8 @@ class AIModelService:
             logger.info("[AI] Model yükleniyor...")
             self.model = AutoModelForSeq2SeqLM.from_pretrained(
                 model_path_str,
-                local_files_only=True
+                local_files_only=True,
+                trust_remote_code=False
             )
 
             self.model.to(self.device)

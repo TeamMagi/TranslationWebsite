@@ -56,6 +56,7 @@ pip install -r requirements.txt
 # (MongoDB servisinin açık olduğundan emin olun)
 
 # 5) DB + AI modeli kur (tek komut)
+#    !! db_backup.xlsx proje kök dizininde bulunmalıdır !!
 python setup.py --all
 
 # 6) Django uygulamasını başlat
@@ -95,7 +96,6 @@ pip install -r requirements.txt
 ```
 
 > **Not:** Windows + CUDA kullanıyorsan, CUDA uyumlu `torch` kurulumu gerekebilir.
-> **Not:** `requirements.txt` içindeki yorum `# AI model (MarianMT / Transformers)` eski; model NLLB-200'dür.
 
 ---
 
@@ -103,11 +103,16 @@ pip install -r requirements.txt
 
 `setup.py`, MongoDB verilerini ve AI modelini kurmak için kullanılan tek komut noktasıdır.
 
-### Ne yapar?
+### Nasıl Çalışır?
+
+Veritabanı kurulumu artık `db_backup.xlsx` dosyasından yapılır. Bu Excel dosyası, projenin güncel translator_db MongoDB yedeğidir; her sheet, aynı isimde bir MongoDB koleksiyonuna aktarılır.
+
+### Flag'ler
 
 | Flag | Açıklama |
 |---|---|
-| `--init` | MongoDB veritabanını oluşturur, tüm koleksiyonlara seed verisi yazar |
+| `--init` | `db_backup.xlsx`'i MongoDB'ye aktarır |
+| `--clear` | MongoDB'deki tüm koleksiyonları temizler |
 | `--model` | Hugging Face'ten NLLB-200 modelini indirir ve `ai_models/nllb_600M/` altına kaydeder |
 | `--all` | `--init` + `--model` işlemlerini birlikte yapar |
 | `--check` | DB ve model kurulum durumunu kontrol eder |
@@ -115,18 +120,31 @@ pip install -r requirements.txt
 ### Kullanım (Örnekler)
 
 ```bash
+# Temel kurulum
 python setup.py --init
 python setup.py --model
 python setup.py --all
 python setup.py --check
+
+# Önce koleksiyonları temizleyerek import
+python setup.py --init --clear-collections
+
+# Farklı bir Excel dosyası kullan
+python setup.py --init --excel diger_yedek.xlsx
 ```
 
 ### Opsiyonel Parametreler
 
 ```bash
+# Bağlantı ayarları
 python setup.py --uri mongodb://localhost:27017/ --db translator_db
-python setup.py --model-id facebook/nllb-200-distilled-600M
-python setup.py --model-path ai_models/nllb_600M
+
+# Excel import ayarları
+python setup.py --init --excel db_backup.xlsx --batch-size 500 --clear-collections
+
+# AI model ayarları
+python setup.py --model --model-id facebook/nllb-200-distilled-600M
+python setup.py --model --model-path ai_models/nllb_600M
 ```
 
 ### Model Kaynağı (Hugging Face)
@@ -212,6 +230,7 @@ Tarayıcıda şuraya gidin: `http://127.0.0.1:8000/`
 ├── manage.py
 ├── requirements.txt
 ├── setup.py                   <-- DB + Model Kurulum Scripti
+├── db_backup.xlsx             <-- Güncel MongoDB yedeği (Excel)
 ├── ai_models/
 │   └── nllb_600M/
 │       ├── config.json
@@ -297,6 +316,13 @@ TranslatorEngine — Singleton Orchestrator
 - `python setup.py --check` ile kurulum durumunu doğrulayın.
 - `prolog_service.py`'de `mongo_api` aktarılmadan başlatılırsa KB'ye veri yazılmaz; uygulama yalnızca statik Prolog kurallarıyla çalışır.
 
-**4) Yeni eklenen kelime çeviride tanınmıyor**
+**4) `db_backup.xlsx` bulunamıyor**
+- `db_backup.xlsx` dosyasının proje kök dizininde olduğundan emin olun.
+- Farklı bir konumdaysa `--excel` parametresiyle belirtin:
+  ```bash
+  python setup.py --init --excel C:\yedekler\translator_db.xlsx
+  ```
+
+**5) Yeni eklenen kelime çeviride tanınmıyor**
 - Yönetim arayüzünden kelimeyi ekledikten sonra **"Veriyi Yeniden Yükle"** butonuna basın.
 - Bu işlem `TranslatorEngine.reload_data()` → `PrologService` yeniden başlatma → `PrologDataLoader.load_all_data()` zincirini tetikler.
