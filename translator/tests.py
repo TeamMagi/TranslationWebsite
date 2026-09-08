@@ -68,10 +68,16 @@ class GoldenSetRegressionTests(TestCase):
         mismatches = []
         for entry in self.gold_set:
             result = self.prolog_service.translate(entry["tr"])
-            # PrologService.translate() 'Translation failed' iceren sonuclari
-            # None'a cevirir (bkz. prolog_service.py) - fixture konvansiyonuyla
-            # tutarli olmasi icin burada geri cevriliyor.
-            actual = result["translation"] if result else "Translation failed"
+            # PrologService.translate() Faz 2'den itibaren basarisizlikta HER
+            # ZAMAN None DEGIL - cevir/4 Output=none urettiginde confidence/
+            # derivation korumak icin translation:None ICEREN BIR SOZLUK
+            # doner (bkz. prolog_service.py). Fixture'in "Translation failed"
+            # konvansiyonuyla tutarli kalmak icin ikisi de ayni sekilde
+            # normallestiriliyor.
+            if result and result.get("translation"):
+                actual = result["translation"]
+            else:
+                actual = "Translation failed"
             expected = entry["prolog_baseline"]
             if actual != expected:
                 mismatches.append((entry["id"], entry["tr"], expected, actual))
@@ -121,3 +127,58 @@ class GoldenSetRegressionTests(TestCase):
 
         # Bilinçli olarak assert yok - bu test hicbir zaman FAIL etmemeli,
         # sadece rapor eder. Regresyon korumasi test_golden_set_matches_baseline'da.
+
+
+def _engine_stack_available():
+    """TranslatorEngine (Prolog + AI katmani) bu ortamda kurulabilir mi kontrol eder."""
+    if not _prolog_stack_available():
+        return False
+    try:
+        import torch  # noqa: F401
+        import transformers  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+@unittest.skipUnless(
+    _engine_stack_available(),
+    "Prolog/AI yigini bu ortamda kurulamiyor - orchestrator esik testi atlaniyor",
+)
+class OrchestratorConfidenceThresholdTests(TestCase):
+    """
+    Faz 2: orchestrator.py'nin PROLOG_CONFIDENCE_HIGH esigine gore dogru
+    katmani sectigini dogrular. AI modeli agirliklari bu ortamda yuklu
+    olmayabilir (ai_models/ .gitignore'lu) - bu durumda AIModelService
+    gracefully None doner (bkz. ai_service.py), TranslatorEngine son
+    fallback mesajina duser. Test her iki durumda da (model var/yok)
+    gecerli kalacak sekilde yazildi: asil kontrol Prolog SONUCUNUN dogru
+    ESIKLE degerlendirilip degerlendirilmedigi.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        from translator import mongo_api
+        from translator.services.orchestrator import TranslatorEngine
+        cls.engine = TranslatorEngine(mongo_api=mongo_api)
+
+    def test_high_confidence_prolog_result_is_used(self):
+        """'geliyorum' gibi yuksek guvenli bir cumle Prolog sonucunu kullanmali."""
+        result = self.engine.translate("geliyorum")
+        self.assertEqual(result["translation"], "I am coming")
+        self.assertEqual(result["details"].get("source"), "Prolog KB")
+
+    def test_low_confidence_prolog_result_is_not_used_directly(self):
+        """
+        'blablabla gidiyorum' (confidence=63, HIGH esigi 75'in altinda) Prolog
+        sonucunu DOGRUDAN kullanmamali - AI katmanina dusmeli (AI de basarisiz
+        olursa son fallback mesajina duser, ama Prolog'un dusuk-guvenli
+        cikisi ASLA translation olarak DONMEMELI).
+        """
+        result = self.engine.translate("blablabla gidiyorum")
+        self.assertNotEqual(
+            result.get("details", {}).get("source") if result.get("details") else None,
+            "Prolog KB",
+            "Dusuk guvenli Prolog sonucu esik kontrolunu atlayip dogrudan donmus olabilir",
+        )

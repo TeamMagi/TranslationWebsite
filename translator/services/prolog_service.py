@@ -1,10 +1,23 @@
 # translator/services/prolog_service.py
 
+import json
 import logging
 from pathlib import Path
 from pyswip import Prolog
 
 logger = logging.getLogger(__name__)
+
+
+def _pl_str(value):
+    """
+    PySWIP'ten gelen bir degeri (bytes ya da str olabilir) guvenli sekilde
+    Python str'e cevirir. None ise None doner.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
 
 
 class PrologService:
@@ -103,8 +116,14 @@ class PrologService:
 
     def translate(self, sentence: str):
         """
-        Prolog çevirisi yapar.
-        DÜZELTME: Escape + basit string query kullanır.
+        Prolog çevirisi yapar (Faz 2 - cevir/4: Output, Confidence, DerivationJson).
+
+        DÜZELTME (Faz 2): Artik cevir/4 kullaniliyor. Eskiden "sonucun icinde
+        'failed' geciyor mu" diye STRING KOKLANIYORDU (bu, icinde tesadufen
+        'failed' kelimesi gecen mesru bir ceviriyi de bastirirdi) - bunun
+        yerine Prolog tarafi ARTIK YAPISAL OLARAK Output=none doner (cevir/4,
+        que_translator.pl). Confidence ve derivation (JSON) de doner; eşiğe
+        göre karar orchestrator.py'de veriliyor (Faz 2).
         """
         if not self.loaded:
             logger.warning("⚠ Prolog KB yüklenmemiş, Prolog çevirisi atlanıyor.")
@@ -112,55 +131,75 @@ class PrologService:
 
         sentence = (sentence or "").strip()
         if not sentence:
-            return {"translation": "", "details": None, "candidates": None}
+            return {"translation": "", "details": None, "candidates": None, "confidence": 0, "derivation": None}
 
         try:
             # String'i Prolog için escape et
             # Tek tırnak -> \'
             escaped = sentence.replace("\\", "\\\\").replace("'", "\\'")
-            
-            # Basit string query (parametre yok!)
-            query = f"que_translator:cevir('{escaped}', Output)"
-            
+
+            query = f"que_translator:cevir('{escaped}', Output, Confidence, DerivationJson)"
+
             logger.debug(f"Prolog query: {query}")
-            
+
             results = list(self.prolog.query(query))
-            
+
             if not results:
                 logger.debug(f"ℹ Prolog çözüm bulamadı: '{sentence}'")
                 return None
-            
-            output = results[0].get('Output')
-            
-            if output is None:
-                logger.debug(f"ℹ Prolog None döndü: '{sentence}'")
-                return None
-            
-            # String'e çevir
-            result_str = str(output).strip()
-            
-            # Geçerlilik kontrolleri
+
+            row = results[0]
+            output = _pl_str(row.get('Output'))
+            confidence_raw = row.get('Confidence')
+            derivation_json_raw = _pl_str(row.get('DerivationJson'))
+
+            try:
+                confidence = int(confidence_raw)
+            except (TypeError, ValueError):
+                confidence = 0
+
+            derivation = None
+            if derivation_json_raw:
+                try:
+                    derivation = json.loads(derivation_json_raw)
+                except ValueError as e:
+                    logger.warning(f"⚠ Derivation JSON parse edilemedi: {e}")
+
+            # cevir/4 cikti uretemediginde Output atomu 'none' doner (bkz.
+            # que_translator.pl) - "Translation failed" gibi bir string
+            # ARTIK KULLANILMIYOR.
+            if output is None or output == 'none':
+                logger.debug(f"ℹ Prolog cikti uretemedi (confidence={confidence}): '{sentence}'")
+                return {
+                    "translation": None,
+                    "details": {"source": "Prolog KB"},
+                    "candidates": None,
+                    "confidence": confidence,
+                    "derivation": derivation,
+                }
+
+            result_str = output.strip()
+
+            # Savunma amaçli guard: cevir/4 normalde bağlanmamış değişken
+            # döndürmez, ama beklenmeyen bir Prolog hatasına karsi kalsin.
             if result_str.startswith('_') and len(result_str) > 1 and result_str[1:].isdigit():
                 logger.warning(f"⚠ Prolog bağlanmamış değişken döndü: '{result_str}'")
                 return None
-            
+
             if len(result_str) < 1:
                 logger.warning(f"⚠ Prolog boş sonuç döndü")
                 return None
-            
-            # "Translation failed" mesajlarını yakala
-            if "Translation failed" in result_str or "failed" in result_str.lower():
-                logger.warning(f"⚠ Prolog başarısız mesajı: '{result_str}'")
-                return None
-            
-            logger.info(f"✓ Prolog çevirisi: '{sentence}' -> '{result_str}'")
-            
+
+            logger.info(f"✓ Prolog çevirisi: '{sentence}' -> '{result_str}' (confidence={confidence})")
+
             return {
                 "translation": result_str,
                 "details": {"source": "Prolog KB"},
                 "candidates": None,
+                "confidence": confidence,
+                "derivation": derivation,
             }
-            
+
         except Exception as e:
             logger.error(f"❌ Prolog çeviri hatası: {e}")
             import traceback

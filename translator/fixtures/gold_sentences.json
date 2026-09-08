@@ -268,5 +268,14 @@
     "prolog_baseline": "I am loving him/her",
     "baseline_correct": false,
     "notes": "Yapisal olarak dogru ama Ingilizcede durum fiili (sevmek) suregen zamanda (loving) dogal degil - kucuk bir akicilik kusuru, kapsam disi."
+  },
+  {
+    "id": "bilinmeyen_kelime_01",
+    "tr": "blablabla gidiyorum",
+    "category": "bilinmeyen_kelime",
+    "gold_en": ["I am going blablabla (kismi - 'blablabla' sozlukte olmayan bir kelime)"],
+    "prolog_baseline": "I am going blablabla",
+    "baseline_correct": false,
+    "notes": "FAZ 2'NIN ANA YETENEGI: sozlukte olmayan bir kelime (blablabla) artik TUM cumleyi cokertmiyor (eskiden 'Translation failed' olurdu - bkz. tr_sentence.pl analyze_word_wrapper'in eski son klozu 'fail' idi). Bilinen kelime (gidiyorum) dogru cevriliyor, bilinmeyen kelime yuzey formuyla sona ekleniyor, confidence=63 (dusuk-orta) dogru sekilde karisik guveni yansitiyor. 'baseline_correct:false' cunku TAM dogru ceviri degil (kelime sirasi/entegrasyonu Faz 3/5'in isi), ama Faz 0'daki 'ya hep ya hic' cokusunden cok daha iyi bir kismi sonuc."
   }
 ]

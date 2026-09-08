@@ -2,6 +2,8 @@
 
 import logging
 
+from django.conf import settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -80,17 +82,25 @@ class TranslatorEngine:
         logger.info(f"{'='*70}")
 
         # 1) Prolog katmanı
+        # DÜZELTME (Faz 2): Eskiden "çeviri metninde 'başarısız'/'yapılamadı'
+        # geçiyor mu" diye STRING KOKLANIYORDU - bu, içinde tesadüfen bu
+        # kelimeler geçen meşru bir çeviriyi de bastırabilirdi. Artık
+        # PrologService.translate() Prolog'un kendi güven skorunu (cevir/4,
+        # Faz 1'in an/5 skorlarından hesaplanır) döndürüyor; karar buna göre
+        # veriliyor.
         logger.info("[Katman 1] Prolog deniyor...")
         prolog_result = self.prolog.translate(text)
-        
+
+        prolog_high = getattr(settings, "PROLOG_CONFIDENCE_HIGH", 75)
+
         if prolog_result and prolog_result.get("translation"):
+            confidence = prolog_result.get("confidence", 0)
             tr = str(prolog_result["translation"])
-            # Prolog'tan gelen "başarısız" tipinde mesajları ele
-            if "başarısız" not in tr.lower() and "yapılamadı" not in tr.lower():
-                logger.info(f"✓ Prolog sonucu kullanıldı: '{tr}'")
+            if confidence >= prolog_high:
+                logger.info(f"✓ Prolog sonucu kullanıldı (confidence={confidence}): '{tr}'")
                 return prolog_result
             else:
-                logger.info(f"⚠ Prolog başarısız mesaj döndü: '{tr}'")
+                logger.info(f"⚠ Prolog güveni yetersiz (confidence={confidence} < {prolog_high}), AI'ya düşülüyor: '{tr}'")
         else:
             logger.info("⚠ Prolog çözüm bulamadı")
 

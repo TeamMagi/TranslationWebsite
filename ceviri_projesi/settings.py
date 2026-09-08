@@ -121,3 +121,20 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# =============================================================================
+# HİBRİT ÇEVİRİ MOTORU - Prolog Güven Eşikleri (Faz 2)
+# =============================================================================
+# que_translator:cevir/4 (Prolog) her çeviri için 0-100 arası bir güven skoru
+# üretir (Faz 1'in an/5 kayıtlarındaki Score alanlarından hesaplanır).
+# orchestrator.py bu eşiğe göre karar verir:
+#   confidence >= PROLOG_CONFIDENCE_HIGH  -> Prolog sonucu kullanılır
+#   confidence <  PROLOG_CONFIDENCE_HIGH  -> AI (NLLB-200) katmanına düşülür
+#
+# PROLOG_CONFIDENCE_LOW şu an FONKSİYONEL OLARAK KULLANILMIYOR - orta bölge
+# (LOW..HIGH arası) de AI'ya düşüyor. İleride (Faz 3+) bu bölge, Prolog
+# analizinin AI'a "ipucu" olarak geçirileceği ayrı bir davranış için ayrılmış
+# bir yer tutucu.
+PROLOG_CONFIDENCE_HIGH = 75
+PROLOG_CONFIDENCE_LOW = 35

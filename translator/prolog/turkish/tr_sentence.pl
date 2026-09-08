@@ -4,11 +4,12 @@
 :- use_module('./tr_verbs.pl').
 :- use_module('./tr_nouns.pl').
 :- use_module('../kb/kb_dynamic.pl').
+:- use_module(tr_analysis).
 
 analyze_sentence([], []).
 
 % --- SORU TESPİTİ ---
-% DÜZELTME: analyze_turkish/2 hiçbir zaman question: anahtarı üretmiyor,
+% DUZELTME (Faz 0): analyze_turkish/2 hiçbir zaman question: anahtarı üretmiyor,
 % bu yüzden select/3 her zaman fail edip bu klozu düşürüyordu (soru tespiti
 % hiç çalışmıyordu). question:true doğrudan eklenir, select/3 gerekmez.
 analyze_sentence([Word, Particle | Rest], [Analysis | RestAnalysis]) :-
@@ -32,24 +33,43 @@ analyze_sentence([Word|Rest], [Analysis|RestAnalysis]) :-
     analyze_word_wrapper(Word, Analysis),
     analyze_sentence(Rest, RestAnalysis).
 
+/* =============================================================================
+   FAZ 2 NOTU (Prolog Katmani Derinlestirme Plani):
+
+   analyze_word_wrapper/2 artik dogrudan tr_verbs/tr_nouns'un _nd
+   cekirdeklerini tr_analysis:best_reading/2 uzerinden cagiriyor - bu,
+   Faz 1'deki analyze_turkish/2 / analyze_noun/2 shim'lerinin ICINDE zaten
+   yaptigi AYNI cagri (davranis/secim degismedi), sadece Score+Steps'i de
+   yakalayip Feats listesine EK anahtar olarak (score:, steps:, cat:) ekliyor.
+   Bu, mevcut hicbir tuketiciyi (extract_verb, partition_roles, noun_phrase -
+   hepsi member(key:Val,A) ile calisiyor) BOZMAZ (Desen B - "Feats acik
+   liste, genisleme bedava").
+
+   Son kloz artik fail ETMIYOR: kelime hicbir sekilde cozulemezse
+   cat:unknown + surface: ile YUZEY FORMU KORUNARAK devam ediliyor
+   (score:0 - en dusuk guven). Bu, "ya hep ya hic" mimarisinin (bir kelime
+   cozulemezse TUM cumle cokuyordu) kirildigi nokta.
+============================================================================= */
+
 % Önce zamir mi? → pronoun_fact ile yakala
 analyze_word_wrapper(Word, Result) :-
-    pronoun_fact(Word, Result), !.
+    pronoun_fact(Word, Result0), !,
+    Result = [cat:pronoun, score:100, steps:[step(lexicon, pronoun_fact, Word, 0)] | Result0].
 
-% Fiil analizi
+% Fiil analizi (Faz 1 cekirdegi dogrudan - skor/adim yakalanir)
 analyze_word_wrapper(Word, Result) :-
-    tr_verbs:analyze_turkish(Word, Res),
-    !,
-    Result = Res.
+    tr_analysis:best_reading(tr_verbs:analyze_verb_nd(Word), an(verb,_,Feats,Score,Steps)), !,
+    Result = [cat:verb, score:Score, steps:Steps | Feats].
 
-% İsim analizi
+% İsim analizi (Faz 1 cekirdegi dogrudan - skor/adim yakalanir)
 analyze_word_wrapper(Word, Result) :-
-    tr_nouns:analyze_noun(Word, Res2),
-    !,
-    Result = Res2.
+    tr_analysis:best_reading(tr_nouns:analyze_noun_nd(Word), an(noun,_,Feats,Score,Steps)), !,
+    Result = [cat:noun, score:Score, steps:Steps | Feats].
 
-% Hiçbiri değilse → FAIL (cümle çevirisi AI'ya düşer)
-analyze_word_wrapper(_, _) :- fail.
+% Hiçbiri değilse → artik FAIL ETMEZ (Faz 2): yuzey formu korunarak dusuk
+% guvenle devam edilir. Cumlenin tamami AI'ya dusmez sadece bu kelime
+% yuzunden; cevir/4'un guven skoru bunu yansitir.
+analyze_word_wrapper(Word, [cat:unknown, surface:Word, score:0, steps:[step(lexicon, unresolved, Word, 0)]]).
 
 % =================================================================
 % TÜRKÇE KİŞİ ZAMİRLERİ

@@ -42,26 +42,38 @@ conjugate_verb_only(Verb, Tense, Person, Plurality, Negation, Result) :-
 % =============================================================================
 % VERB FORMS
 % =============================================================================
+% DUZELTME (Faz 2 - Prolog Katmani Derinlestirme Plani):
+% Asagidaki tanimli-tense klozlarinin HICBIRINDE cut yoktu ve son klozdaki
+% catch-all (`get_verb_form(Verb,_,_,_,_,Verb):-true.`) 2-6. argumanlari hic
+% kisitlamadigi icin HER tense icin AYRICA eslesip Verb'i (cip cekim
+% yapilmamis hali) ikinci bir cozum olarak uretiyordu. Bugune kadar bu,
+% cevir/2'nin tek-cozumlu (`!` ile kapanan) yapisi tarafindan gizleniyordu.
+% Faz 3'un cumle-seviyesi aramasi (findall/beam) bu gizli nondeterminizmi
+% acigi cikarip cekimsiz-fiil formlari uretebilirdi - bu yuzden burada
+% ERKEN ve dogrudan cozuluyor: her TANIMLI tense klozuna cut eklendi, SADECE
+% en sondaki gercekten genel fallback (optative gibi hic ele alinmayan
+% zamanlar icin) cut'suz/genel kaliyor.
 get_verb_form(Verb, present_continuous, _, _, _, VerbForm) :-
-    get_present_participle(Verb, VerbForm).
+    get_present_participle(Verb, VerbForm), !.
 
 get_verb_form(Verb, past_simple, Person, _, false, VerbForm) :-
-    get_past_simple(Verb, Person, VerbForm).
-get_verb_form(Verb, past_simple, _, _, true, Verb) :-
-    true.
+    get_past_simple(Verb, Person, VerbForm), !.
+get_verb_form(Verb, past_simple, _, _, true, Verb) :- !.
 
-get_verb_form(Verb, future, _, _, _, Verb) :- true.
+get_verb_form(Verb, future, _, _, _, Verb) :- !.
 
 get_verb_form(Verb, aorist, Person, Plurality, false, VerbForm) :-
-    get_present_simple(Verb, Person, Plurality, VerbForm).
-get_verb_form(Verb, aorist, _, _, true, Verb) :- true.
+    get_present_simple(Verb, Person, Plurality, VerbForm), !.
+get_verb_form(Verb, aorist, _, _, true, Verb) :- !.
 
 get_verb_form(Verb, past_reported, _, _, _, VerbForm) :-
-    get_past_participle(Verb, VerbForm).
+    get_past_participle(Verb, VerbForm), !.
 
-get_verb_form(Verb, necessity, _, _, _, Verb) :- true.
-get_verb_form(Verb, ability, _, _, _, Verb) :- true.
-get_verb_form(Verb, _, _, _, _, Verb) :- true.
+get_verb_form(Verb, necessity, _, _, _, Verb) :- !.
+get_verb_form(Verb, ability, _, _, _, Verb) :- !.
+% Genel fallback: yukarida ELE ALINMAYAN herhangi bir tense (ör. optative) -
+% kasitli olarak cut'suz degil, tek klozda oldugu icin zaten deterministik.
+get_verb_form(Verb, _, _, _, _, Verb).
 
 % --- Present Participle (V-ing) ---
 get_present_participle(Verb, Participle) :-
