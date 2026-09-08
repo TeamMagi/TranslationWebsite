@@ -202,18 +202,18 @@
     "tr": "koşarak geldi",
     "category": "yan_cumle",
     "gold_en": ["He/she came by running", "He/she came running"],
-    "prolog_baseline": "he/she runs",
-    "baseline_correct": false,
-    "notes": "Beklenen: Faz 5 (yan cumle -erek) oncesi desteklenmiyor; 'geldi' (ana fiil) kayboluyor, sadece zarf-fiil coziliyor."
+    "prolog_baseline": "he/she came running",
+    "baseline_correct": true,
+    "notes": "FAZ 5b'DE TAM DUZELDI: tr_clause.pl (yeni) '-erek/-arak' (manner zarf-fiili) ekini soyup ana fiile (geldi) 'running' (get_present_participle ile) ekliyor. gold_en ile birebir ayni."
   },
   {
     "id": "yan_cumle_03",
     "tr": "gelmek istiyorum",
     "category": "yan_cumle",
     "gold_en": ["I want to come"],
-    "prolog_baseline": "he/she comes",
+    "prolog_baseline": "I am wanting to come",
     "baseline_correct": false,
-    "notes": "Beklenen: Faz 5 (yan cumle -mek) oncesi desteklenmiyor; 'istiyorum' (ana fiil) kayboluyor. Faz 1'de 'he/she come' -> 'he/she comes' olarak degisti (KASITLI, regresyon DEGIL): DB'de 'gelmek' bizzat ayri bir verb_root kaydi (mastar hali), eski cut-sirali kod bunun yerine find_tense_and_root'un onceden var olan bir hatasi yuzunden (ek arayan sub_string kelime sonu kontrolu yapmiyor, 'e' harfi 'gelmek' icinde ORTADA da eslesiyor) yanlislikla tense=optative uretiyordu (en_rules'ta karsiligi olmadigi icin catch-all cikti 'come' veriyordu). Yeni skorlama bu sahte orta-kelime eslesmeyi (-15/-50 delta) DB'deki gercek 'gelmek' kokune (+20/+10 delta) karsi eliyor - dogru secim ama ikisi de linguistik olarak yanlis (mastar/yan cumle Faz 5'e kadar desteklenmiyor). Ek-sonu-ankraji eksikligi ayrica tr_verbs.pl'de TODO olarak belgelendi."
+    "notes": "FAZ 5a'DA BUYUK OLCUDE DUZELDI: tr_clause.pl'nin '-mek/-mak' (mastar tumleci) soyma mekanizmasi + que_translator.pl'nin complement: ekleme mantigi sayesinde yapı artik TAM DOGRU (ozne+fiil+'to'+tumlec). Tek kalan kusur: 'istemek'(want) durum fiili (stative verb) oldugu icin İngilizce'de surekli zamanda ('am wanting') degil basit zamanda ('want') kullanilmasi gerekir - sistemde durum-fiili ayrimi yok (bkz. 'onu seviyorum'->'I am loving him/her' ile AYNI, onceden belgelenmis sinirlama, kapsam disi)."
   },
   {
     "id": "gelecek_zaman_01",

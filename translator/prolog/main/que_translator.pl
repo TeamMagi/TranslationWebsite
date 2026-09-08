@@ -186,9 +186,10 @@ verb_chunk_with_subject(A, EnRoot, VP) :-
     member(plurality:Plurality, A),
     ( member(negation:Neg, A) -> true ; Neg = false ),
     ( member(question:true, A)
-    -> en_rules:build_question(EnRoot, Tense, Person, Plurality, VP)
-    ;  en_rules:conjugate_english(EnRoot, Tense, Person, Plurality, Neg, VP)
-    ).
+    -> en_rules:build_question(EnRoot, Tense, Person, Plurality, VP0)
+    ;  en_rules:conjugate_english(EnRoot, Tense, Person, Plurality, Neg, VP0)
+    ),
+    append_clause_suffix(A, VP0, VP).
 
 % Sadece fiil çekimi — özne yok (explicit özne cümlede var)
 verb_chunk_no_subject(A, EnRoot, VP) :-
@@ -196,7 +197,22 @@ verb_chunk_no_subject(A, EnRoot, VP) :-
     member(person:Person, A),
     member(plurality:Plurality, A),
     ( member(negation:Neg, A) -> true ; Neg = false ),
-    en_rules:conjugate_verb_only(EnRoot, Tense, Person, Plurality, Neg, VP).
+    en_rules:conjugate_verb_only(EnRoot, Tense, Person, Plurality, Neg, VP0),
+    append_clause_suffix(A, VP0, VP).
+
+% --- FAZ 5a/5b: MASTAR TÜMLECİ / ZARF-FİİL EKİ ---
+% append_clause_suffix/3: tr_sentence.pl'in segment_words/2'sinde
+% eklenen complement:/adverbial: anahtarlarini cekilmis fiile ekler.
+% complement (mastar tümleci): "want" + "to come" -> "want to come"
+% adverbial (zarf-fiil, sadece manner): "came" + "running" -> "came running"
+append_clause_suffix(A, VP0, VP) :-
+    member(complement:CompEn, A), !,
+    format(atom(VP), "~w to ~w", [VP0, CompEn]).
+append_clause_suffix(A, VP0, VP) :-
+    member(adverbial:AdvEnRoot, A), !,
+    en_rules:get_present_participle(AdvEnRoot, AdvGerund),
+    format(atom(VP), "~w ~w", [VP0, AdvGerund]).
+append_clause_suffix(_, VP, VP).
 
 % --- ÖGE AYIRISTIRMA (PARTITIONING) ---
 partition_roles([], '', '', []).

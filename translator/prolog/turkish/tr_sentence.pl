@@ -4,6 +4,7 @@
 :- use_module('./tr_verbs.pl').
 :- use_module('./tr_nouns.pl').
 :- use_module('./tr_copula.pl').
+:- use_module('./tr_clause.pl').
 :- use_module('../kb/kb_dynamic.pl').
 :- use_module(tr_analysis).
 :- use_module('../kb/scoring.pl').
@@ -73,6 +74,28 @@ segment_words([Word, 'değil' | Rest], [resolved(Analysis) | RestSeg]) :-
     Steps = [step(lexicon, negation_particle, 'değil', 0)],
     Analysis = [cat:copula, score:Score0, steps:Steps, tense:present,
                 person:3, plurality:singular, negation:true | Feats0],
+    segment_words(Rest, RestSeg).
+
+% FAZ 5a: mastar tumleci ("gelmek istiyorum" -> "I want to come"). "Xmek/
+% Xmak" bir sonraki kelimenin (ana fiil) TÜMLECİ olarak eklenir - ana
+% fiilin KENDI tense/person/plurality'si (istiyorum'unki) korunur,
+% complement: anahtari ile "to <infEnRoot>" son ekte eklenir.
+segment_words([InfWord, MainWord | Rest], [resolved(Analysis) | RestSeg]) :-
+    tr_clause:strip_infinitive_nd(InfWord, InfRoot, InfStep),
+    kb_dynamic:verb_root(InfRoot, InfEnRoot, _),
+    tr_analysis:best_reading(tr_verbs:analyze_verb_nd(MainWord), an(verb,_,MainFeats,Score,MainSteps)),
+    !,
+    Analysis = [cat:verb, score:Score, steps:[InfStep|MainSteps], complement:InfEnRoot | MainFeats],
+    segment_words(Rest, RestSeg).
+
+% FAZ 5b (sadece MANNER): zarf-fiil ("koşarak geldi" -> "he/she came
+% running"). TEMPORAL (-ince ailesi) kapsam disi, bkz. tr_clause.pl.
+segment_words([AdvWord, MainWord | Rest], [resolved(Analysis) | RestSeg]) :-
+    tr_clause:strip_adverbial_nd(AdvWord, AdvRoot, manner, AdvStep),
+    kb_dynamic:verb_root(AdvRoot, AdvEnRoot, _),
+    tr_analysis:best_reading(tr_verbs:analyze_verb_nd(MainWord), an(verb,_,MainFeats,Score,MainSteps)),
+    !,
+    Analysis = [cat:verb, score:Score, steps:[AdvStep|MainSteps], adverbial:AdvEnRoot | MainFeats],
     segment_words(Rest, RestSeg).
 
 segment_words([Word|Rest], [raw(Word) | RestSeg]) :-
