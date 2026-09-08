@@ -1,0 +1,272 @@
+[
+  {
+    "id": "basit_fiil_01",
+    "tr": "geliyorum",
+    "category": "basit_fiil",
+    "gold_en": ["I am coming"],
+    "prolog_baseline": "I am coming",
+    "baseline_correct": true,
+    "notes": ""
+  },
+  {
+    "id": "gecmis_zaman_01",
+    "tr": "gittim",
+    "category": "gecmis_zaman",
+    "gold_en": ["I went"],
+    "prolog_baseline": "I went",
+    "baseline_correct": true,
+    "notes": ""
+  },
+  {
+    "id": "olumsuzluk_01",
+    "tr": "gelmiyorum",
+    "category": "olumsuzluk",
+    "gold_en": ["I am not coming"],
+    "prolog_baseline": "I am not coming",
+    "baseline_correct": true,
+    "notes": ""
+  },
+  {
+    "id": "olumsuzluk_gecmis_01",
+    "tr": "gitmedim",
+    "category": "olumsuzluk_gecmis",
+    "gold_en": ["I did not go"],
+    "prolog_baseline": "I go",
+    "baseline_correct": false,
+    "notes": "Onceden bozuk: past-negation (medi/madi) check_negation klozu ile find_tense_and_root etkilesimi kok/zaman/olumsuzlugu dogru birlestiremiyor. Faz 1 kapsaminda incelenecek."
+  },
+  {
+    "id": "soru_01",
+    "tr": "geldi mi",
+    "category": "soru",
+    "gold_en": ["Did he/she come?"],
+    "prolog_baseline": "Did he/she come?",
+    "baseline_correct": true,
+    "notes": "Faz 0 duzeltmesiyle calisir hale geldi (select/3 bug + question_particles yukleyici semasi)."
+  },
+  {
+    "id": "soru_sahis_01",
+    "tr": "gelecek misin",
+    "category": "soru_sahis",
+    "gold_en": ["Will you come?"],
+    "prolog_baseline": "Will he/she come?",
+    "baseline_correct": false,
+    "notes": "Onceden bozuk: soru ekinin (misin) tasidigi kisi bilgisi (2.tekil) fiilin kendi kisi cozumune yansitilmiyor; fiil 'gelecek' varsayilan 3.tekil ureterek yanlis soruyu kuruyor."
+  },
+  {
+    "id": "soru_02",
+    "tr": "geldin mi",
+    "category": "soru",
+    "gold_en": ["Did you come?"],
+    "prolog_baseline": "Did you come?",
+    "baseline_correct": true,
+    "notes": "Burada kisi bilgisi fiil ekinden (geldi+n) geldigi icin dogru calisiyor."
+  },
+  {
+    "id": "soru_olumsuz_01",
+    "tr": "gitmiyor musun",
+    "category": "soru_olumsuz",
+    "gold_en": ["Are you not going?"],
+    "prolog_baseline": "is he/she going?",
+    "baseline_correct": false,
+    "notes": "Onceden bozuk: hem olumsuzluk hem kisi (musun -> 2.tekil) kayboluyor."
+  },
+  {
+    "id": "hal_eki_ozne_01",
+    "tr": "ben okula gidiyorum",
+    "category": "hal_eki_ozne",
+    "gold_en": ["I am going to the school"],
+    "prolog_baseline": "I read",
+    "baseline_correct": false,
+    "notes": "ONEMLI/AGIR: 'okula' hem 'okul+a' (isim, dative, DOGRU) hem 'oku+la' (fiil, optative, YANLIS) olarak analiz edilebiliyor. analyze_word_wrapper tr_verbs'i tr_nouns'tan once denedigi icin yanlis (fiil) okuma kazaniyor, ardindan extract_verb bu yanlis fiili gercek fiil 'gidiyorum' yerine secip TUM cumleyi bozuyor. Faz 1'in (belirsizlik+skorlama) ana motivasyon ornegi."
+  },
+  {
+    "id": "basit_fiil_02",
+    "tr": "sen geliyorsun",
+    "category": "basit_fiil",
+    "gold_en": ["you are coming"],
+    "prolog_baseline": "you are coming",
+    "baseline_correct": true,
+    "notes": ""
+  },
+  {
+    "id": "ozne_fiil_01",
+    "tr": "o gitti",
+    "category": "ozne_fiil",
+    "gold_en": ["he/she went", "he went", "she went"],
+    "prolog_baseline": "he/she went",
+    "baseline_correct": true,
+    "notes": "'he/she' belirsizligi sistemin bilinen bir sinirlamasi (Turkce 'o' cinsiyet belirtmiyor), hata degil."
+  },
+  {
+    "id": "cogul_01",
+    "tr": "biz geldik",
+    "category": "cogul",
+    "gold_en": ["we came"],
+    "prolog_baseline": "we came",
+    "baseline_correct": true,
+    "notes": ""
+  },
+  {
+    "id": "nesne_hal_01",
+    "tr": "kitabı okudum",
+    "category": "nesne_hal",
+    "gold_en": ["I read the book"],
+    "prolog_baseline": "I read book",
+    "baseline_correct": false,
+    "notes": "Yapisal olarak dogru (ozne+nesne+fiil), sadece Ingilizce artikel ('the') eksik. Artikel sistemi kapsam disi (Faz 4 notu)."
+  },
+  {
+    "id": "hal_eki_01",
+    "tr": "eve gidiyorum",
+    "category": "hal_eki",
+    "gold_en": ["I am going to the house"],
+    "prolog_baseline": "I am going to house",
+    "baseline_correct": false,
+    "notes": "Yapisal olarak dogru, artikel eksik (bkz. nesne_hal_01)."
+  },
+  {
+    "id": "zamir_hal_01",
+    "tr": "bana geldi",
+    "category": "zamir_hal",
+    "gold_en": ["he/she came to me"],
+    "prolog_baseline": "he/she came to me",
+    "baseline_correct": true,
+    "notes": ""
+  },
+  {
+    "id": "zamir_nesne_01",
+    "tr": "seni gördüm",
+    "category": "zamir_nesne",
+    "gold_en": ["I saw you"],
+    "prolog_baseline": "I saw you",
+    "baseline_correct": true,
+    "notes": ""
+  },
+  {
+    "id": "isim_cumlesi_01",
+    "tr": "hava güzel",
+    "category": "isim_cumlesi",
+    "gold_en": ["The weather is nice"],
+    "prolog_baseline": "Translation failed",
+    "baseline_correct": false,
+    "notes": "Beklenen: Faz 4 (kopula) oncesi desteklenmiyor. extract_verb fiil zorunlu tutuyor."
+  },
+  {
+    "id": "isim_cumlesi_02",
+    "tr": "ben öğrenciyim",
+    "category": "isim_cumlesi",
+    "gold_en": ["I am a student"],
+    "prolog_baseline": "Translation failed",
+    "baseline_correct": false,
+    "notes": "Beklenen: Faz 4 oncesi desteklenmiyor."
+  },
+  {
+    "id": "isim_cumlesi_olumsuz_01",
+    "tr": "o doktor değil",
+    "category": "isim_cumlesi",
+    "gold_en": ["He/she is not a doctor"],
+    "prolog_baseline": "he/she say",
+    "baseline_correct": false,
+    "notes": "Beklenenden de kotu: sessizce fail etmek yerine yanlis bir fiil analizine (soylemek?) kayarak anlamsiz cikti uretiyor. Faz 4'te kok neden incelenecek."
+  },
+  {
+    "id": "isim_cumlesi_03",
+    "tr": "bu kitap kırmızı",
+    "category": "isim_cumlesi",
+    "gold_en": ["This book is red"],
+    "prolog_baseline": "Translation failed",
+    "baseline_correct": false,
+    "notes": "Beklenen: Faz 4 oncesi desteklenmiyor."
+  },
+  {
+    "id": "sifat_tamlamasi_01",
+    "tr": "güzel kız geldi",
+    "category": "sifat_tamlamasi",
+    "gold_en": ["The beautiful girl came"],
+    "prolog_baseline": "he/she girls",
+    "baseline_correct": false,
+    "notes": "Onceden bozuk, kok nedeni bu turda incelenmedi (butce disi) - muhtemelen sifat+isim klozunun fail edip normal analize dusmesi ve 'kiz'in yanlis yorumlanmasi. Faz 1/3'te ele alinacak."
+  },
+  {
+    "id": "yan_cumle_01",
+    "tr": "geldiğini gördüm",
+    "category": "yan_cumle",
+    "gold_en": ["I saw that he/she came"],
+    "prolog_baseline": "he/she came",
+    "baseline_correct": false,
+    "notes": "Beklenen: Faz 5 (yan cumle -digi) oncesi desteklenmiyor; 'gordum' (ana fiil) kayboluyor."
+  },
+  {
+    "id": "yan_cumle_02",
+    "tr": "koşarak geldi",
+    "category": "yan_cumle",
+    "gold_en": ["He/she came by running", "He/she came running"],
+    "prolog_baseline": "he/she runs",
+    "baseline_correct": false,
+    "notes": "Beklenen: Faz 5 (yan cumle -erek) oncesi desteklenmiyor; 'geldi' (ana fiil) kayboluyor, sadece zarf-fiil coziliyor."
+  },
+  {
+    "id": "yan_cumle_03",
+    "tr": "gelmek istiyorum",
+    "category": "yan_cumle",
+    "gold_en": ["I want to come"],
+    "prolog_baseline": "he/she come",
+    "baseline_correct": false,
+    "notes": "Beklenen: Faz 5 (yan cumle -mek) oncesi desteklenmiyor; 'istiyorum' (ana fiil) kayboluyor."
+  },
+  {
+    "id": "gelecek_zaman_01",
+    "tr": "yarın geleceğim",
+    "category": "gelecek_zaman",
+    "gold_en": ["I will come tomorrow"],
+    "prolog_baseline": "he/she eats",
+    "baseline_correct": false,
+    "notes": "Onceden bozuk, kok nedeni bu turda incelenmedi (butce disi). Muhtemelen 'yarin' kelimesinin bir fiil kokune yanlis eslesmesi. Faz 1/3'te ele alinacak."
+  },
+  {
+    "id": "belirsiz_01",
+    "tr": "gül",
+    "category": "belirsiz",
+    "gold_en": ["rose", "laugh"],
+    "prolog_baseline": "Translation failed",
+    "baseline_correct": false,
+    "notes": "Baglamsiz tek kelime; 'gul' hem isim (rose) hem fiil (gulmek) kokudur. Cumle-seviyesi cevir/2 tek kelime icin fail ediyor - beklenen (word-level analiz ayri test edilir)."
+  },
+  {
+    "id": "belirsiz_02",
+    "tr": "yüz",
+    "category": "belirsiz",
+    "gold_en": ["face", "hundred", "swim"],
+    "prolog_baseline": "he/she swims",
+    "baseline_correct": false,
+    "notes": "Klasik uc-anlamli belirsizlik ornegi (face/hundred/swim). DB'de collocation_fact('yuz','yika',...) / ('yuz','metre'/'lira',...) tam bunu ayirt etmek icin var ama hic kullanilmiyor. Baglamsiz tek kelimede herhangi bir okuma 'doğru' sayilamaz; Faz 3'un skorlama+baglam hedefi budur."
+  },
+  {
+    "id": "belirsiz_03",
+    "tr": "adım",
+    "category": "belirsiz",
+    "gold_en": ["step", "my name"],
+    "prolog_baseline": "Translation failed",
+    "baseline_correct": false,
+    "notes": "Baglamsiz tek kelime, cumle-seviyesi cevir/2 fail ediyor."
+  },
+  {
+    "id": "basit_fiil_03",
+    "tr": "yüzüyorum",
+    "category": "basit_fiil",
+    "gold_en": ["I am swimming"],
+    "prolog_baseline": "I am swimming",
+    "baseline_correct": true,
+    "notes": ""
+  },
+  {
+    "id": "basit_fiil_04",
+    "tr": "onu seviyorum",
+    "category": "basit_fiil",
+    "gold_en": ["I love him/her"],
+    "prolog_baseline": "I am loving him/her",
+    "baseline_correct": false,
+    "notes": "Yapisal olarak dogru ama Ingilizcede durum fiili (sevmek) suregen zamanda (loving) dogal degil - kucuk bir akicilik kusuru, kapsam disi."
+  }
+]

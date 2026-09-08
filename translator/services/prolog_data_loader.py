@@ -2,7 +2,6 @@
 
 import logging
 import re
-from django import db
 from pyswip import Prolog
 
 logger = logging.getLogger(__name__)
@@ -40,6 +39,30 @@ class PrologDataLoader:
             return int(value)
         except Exception:
             return int(default)
+
+    @staticmethod
+    def _suffix_list(doc, *singular_keys) -> list:
+        """
+        Ek(ler) bir dokümanda çoğul `suffixes` listesi (bulk Excel importu)
+        ya da tekil bir alan (ör. `suffix`, admin panel formu) olarak
+        tutulmuş olabilir. İkisini de kabul edip düz, tekrarsız bir liste
+        döndürür. `singular_keys`: sırayla denenecek tekil alan adları.
+        """
+        out = []
+        raw_list = doc.get("suffixes")
+        if isinstance(raw_list, list):
+            out.extend(s.strip() for s in raw_list if isinstance(s, str) and s.strip())
+        for k in singular_keys:
+            v = doc.get(k)
+            if isinstance(v, str) and v.strip():
+                out.append(v.strip())
+        seen = set()
+        result = []
+        for s in out:
+            if s not in seen:
+                seen.add(s)
+                result.append(s)
+        return result
 
     @staticmethod
     def _to_float(value, default=0.0) -> float:
@@ -140,8 +163,6 @@ class PrologDataLoader:
             # --- RULE TABLES (küçük ama kritik) ---
             success &= self._load_copula_suffixes(db)
             success &= self._load_negation_suffixes(db)
-            success &= self._load_tense_suffixes(db)
-            success &= self._load_person_suffixes(db)
             success &= self._load_tense_suffixes(db)
             success &= self._load_person_suffixes(db)
             success &= self._load_auxiliary_verbs(db)
@@ -433,14 +454,29 @@ class PrologDataLoader:
             col = db["person_suffixes"]
             count = 0
             for doc in col.find():
-                suf = (doc.get("suffix") or "").strip()
                 person = self._to_int(doc.get("person", 3), default=3)
                 plurality = (doc.get("plurality") or "singular").strip()
                 tense = (doc.get("tense") or "unknown").strip()
-                if suf is not None:
+
+                # `suffix: null` GEÇERLİ bir değer (ör. 3. tekil geçmiş zaman ek almaz,
+                # "geldi" — "geldi+X" değil) — bu yüzden _suffix_list kullanılmıyor,
+                # boş ek anlamı kaybolur. Tekil alan + (varsa) admin formunun
+                # `suffixes` listesi birlikte işlenir.
+                suf_field_present = "suffix" in doc
+                suf = (doc.get("suffix") or "").strip()
+                variants = []
+                if suf_field_present:
+                    variants.append(suf)
+                raw_list = doc.get("suffixes")
+                if isinstance(raw_list, list):
+                    variants.extend(s.strip() for s in raw_list if isinstance(s, str) and s.strip())
+                if not variants and not suf_field_present:
+                    continue
+
+                for suf_variant in dict.fromkeys(variants):  # sırayı koru, tekrarı at
                     q = (
                         "assertz(kb_dynamic:person_suffix("
-                        f"{self._pl_quote_atom(suf)}, {person}, {self._pl_quote_atom(plurality)}, {self._pl_quote_atom(tense)}"
+                        f"{self._pl_quote_atom(suf_variant)}, {person}, {self._pl_quote_atom(plurality)}, {self._pl_quote_atom(tense)}"
                         "))"
                     )
                     if self._q(q):
@@ -556,9 +592,12 @@ class PrologDataLoader:
             col = db["question_particles"]
             count = 0
             for doc in col.find():
-                # sizde alan adı farklı olabilir (particle/suffix/value)
-                p = (doc.get("particle") or doc.get("suffix") or doc.get("value") or "").strip()
-                if p:
+                # Gerçek veri (Excel importu) `suffixes` listesi kullanıyor (mı/mi/mu/mü
+                # + kişiye özel bileşik formlar: mıyım/mısın/...); admin formu tekil
+                # `particle` kaydediyor. İkisi de kabul edilir. ÖNEMLİ: bu koleksiyon
+                # daha önce hiçbir alanı eşleşmediği için 0 fact üretiyordu — soru
+                # tespitinin (tr_sentence.pl) çalışmamasının asıl nedeni buydu.
+                for p in self._suffix_list(doc, "particle", "suffix", "value"):
                     q = f"assertz(kb_dynamic:question_particle({self._pl_quote_atom(p)}))"
                     if self._q(q):
                         count += 1
@@ -579,7 +618,12 @@ class PrologDataLoader:
             for doc in col.find():
                 w1 = (doc.get("word1") or "").strip()
                 w2 = (doc.get("word2") or "").strip()
-                strength = self._to_int(doc.get("strength", doc.get("score", 0)), default=0)
+                # Gerçek veri `strength`'i 0..1 arası float tutuyor (ör. 0.92); eski kod
+                # _to_int ile bunu doğrudan 0'a yuvarlıyordu. 0..1 aralığındaysa 0..100
+                # tamsayıya ölçeklenir (Score alanlarıyla tutarlı), değilse olduğu gibi yuvarlanır.
+                raw_strength = doc.get("strength", doc.get("score", 0))
+                strength_f = self._to_float(raw_strength, default=0.0)
+                strength = round(strength_f * 100) if 0 <= strength_f <= 1 else int(round(strength_f))
                 if w1 and w2:
                     q = (
                         "assertz(kb_dynamic:collocation_fact("
@@ -601,7 +645,12 @@ class PrologDataLoader:
             count = 0
             for doc in col.find():
                 words = doc.get("words") or []
-                prob = self._to_float(doc.get("probability", doc.get("score", 0.0)), default=0.0)
+                # Gerçek veri `probability`/`score` değil, ham `frequency` sayacı tutuyor
+                # (ör. 125000); eski kod bu alanı hiç okumadığı için prob hep 0.0 kalıyordu.
+                prob = self._to_float(
+                    doc.get("probability", doc.get("score", doc.get("frequency", 0.0))),
+                    default=0.0,
+                )
                 if words and isinstance(words, list):
                     wl = "[" + ", ".join([self._pl_quote_atom(w) for w in words]) + "]"
                     q = f"assertz(kb_dynamic:ngram_fact({wl}, {prob}))"
@@ -684,9 +733,10 @@ class PrologDataLoader:
             col = db["negation_suffixes"]
             count = 0
             for doc in col.find():
-                suf = (doc.get("suffix") or doc.get("neg_suffix") or "").strip()
+                # Gerçek veri (Excel importu) `suffixes` listesi + `type` kullanıyor;
+                # admin panel formu tekil `suffix`/`neg_suffix` kaydedebiliyor. İkisi de kabul edilir.
                 typ = (doc.get("type") or doc.get("negation_type") or "standard").strip()
-                if suf:
+                for suf in self._suffix_list(doc, "suffix", "neg_suffix"):
                     q = (
                         "assertz(kb_dynamic:negation_suffix("
                         f"{self._pl_quote_atom(suf)}, {self._pl_quote_atom(typ)}"
@@ -706,11 +756,12 @@ class PrologDataLoader:
             col = db["copula_suffixes"]
             count = 0
             for doc in col.find():
-                suf = (doc.get("suffix") or "").strip()
+                # Gerçek veri (Excel importu) `suffixes` listesi kullanıyor; tekil `suffix`
+                # da (admin panel formu) kabul edilir.
                 tense = (doc.get("tense") or "present").strip()
                 person = self._to_int(doc.get("person", 3), default=3)
                 plurality = (doc.get("plurality") or "singular").strip()
-                if suf:
+                for suf in self._suffix_list(doc, "suffix"):
                     q = (
                         "assertz(kb_dynamic:copula_suffix("
                         f"{self._pl_quote_atom(suf)}, {self._pl_quote_atom(tense)}, {person}, {self._pl_quote_atom(plurality)}"

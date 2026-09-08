@@ -8,11 +8,13 @@
 analyze_sentence([], []).
 
 % --- SORU TESPİTİ ---
+% DÜZELTME: analyze_turkish/2 hiçbir zaman question: anahtarı üretmiyor,
+% bu yüzden select/3 her zaman fail edip bu klozu düşürüyordu (soru tespiti
+% hiç çalışmıyordu). question:true doğrudan eklenir, select/3 gerekmez.
 analyze_sentence([Word, Particle | Rest], [Analysis | RestAnalysis]) :-
     is_question_particle(Particle),
     tr_verbs:analyze_turkish(Word, VerbAnalysis),
-    select(question:_, VerbAnalysis, Temp),
-    Analysis = [question:true | Temp],
+    Analysis = [question:true | VerbAnalysis],
     analyze_sentence(Rest, RestAnalysis), !.
 
 % --- SIFAT TAMLAMASI ---
