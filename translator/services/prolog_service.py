@@ -8,6 +8,28 @@ from pyswip import Prolog
 logger = logging.getLogger(__name__)
 
 
+def _details_from_derivation(derivation):
+    """
+    Faz 3: derivation JSON'daki kelimelerden ANA FİİLİ (ilk cat=="verb" olan)
+    bulup root/tense/person'ı details'e ekler - translation.html'deki
+    "Analiz Detayları" bloğu (önceden hiç dolmayan result.details.root/
+    .tense/.person) bunu bekliyordu.
+    """
+    details = {"source": "Prolog KB"}
+    if not derivation or not isinstance(derivation.get("words"), list):
+        return details
+    for w in derivation["words"]:
+        if w.get("cat") == "verb":
+            if w.get("root") is not None:
+                details["root"] = w["root"]
+            if w.get("tense") is not None:
+                details["tense"] = w["tense"]
+            if w.get("person") is not None:
+                details["person"] = w["person"]
+            break
+    return details
+
+
 def _pl_str(value):
     """
     PySWIP'ten gelen bir degeri (bytes ya da str olabilir) guvenli sekilde
@@ -172,7 +194,7 @@ class PrologService:
                 logger.debug(f"ℹ Prolog cikti uretemedi (confidence={confidence}): '{sentence}'")
                 return {
                     "translation": None,
-                    "details": {"source": "Prolog KB"},
+                    "details": _details_from_derivation(derivation),
                     "candidates": None,
                     "confidence": confidence,
                     "derivation": derivation,
@@ -194,7 +216,7 @@ class PrologService:
 
             return {
                 "translation": result_str,
-                "details": {"source": "Prolog KB"},
+                "details": _details_from_derivation(derivation),
                 "candidates": None,
                 "confidence": confidence,
                 "derivation": derivation,

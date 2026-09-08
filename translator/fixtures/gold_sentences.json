@@ -76,9 +76,9 @@
     "tr": "ben okula gidiyorum",
     "category": "hal_eki_ozne",
     "gold_en": ["I am going to the school"],
-    "prolog_baseline": "I read",
+    "prolog_baseline": "I am going to school",
     "baseline_correct": false,
-    "notes": "ONEMLI/AGIR: 'okula' hem 'okul+a' (isim, dative, DOGRU) hem 'oku+la' (fiil, optative, YANLIS) olarak analiz edilebiliyor. analyze_word_wrapper tr_verbs'i tr_nouns'tan once denedigi icin yanlis (fiil) okuma kazaniyor, ardindan extract_verb bu yanlis fiili gercek fiil 'gidiyorum' yerine secip TUM cumleyi bozuyor. Faz 1'in (belirsizlik+skorlama) ana motivasyon ornegi."
+    "notes": "FAZ 3'TE DUZELDI (planin en basindan beri ana motivasyon ornegiydi): 'okula' hem 'okul+a' (isim, dative, DOGRU) hem 'oku+la' (fiil, optative, YANLIS) olarak analiz edilebiliyordu. Faz 0-2'de analyze_word_wrapper tr_verbs'i tr_nouns'tan once deneyip yanlis (fiil) okumayi kazandiriyordu -> extract_verb bu yanlis fiili gercek fiil 'gidiyorum' yerine secip TUM cumleyi bozuyordu ('I read'). Faz 3'un kategori-arasi (verb+noun ayni yariste) Viterbi/beam secimi artik DOGRU (isim) okumayi seciyor: 'I am going to school'. baseline_correct hala false CUNKU artikel ('the') eksik - bkz. nesne_hal_01/hal_eki_01'deki ayni bilinen sinirlama, kapsam disi (Faz 4 notu)."
   },
   {
     "id": "basit_fiil_02",
@@ -166,9 +166,9 @@
     "tr": "o doktor değil",
     "category": "isim_cumlesi",
     "gold_en": ["He/she is not a doctor"],
-    "prolog_baseline": "he/she say",
+    "prolog_baseline": "Translation failed",
     "baseline_correct": false,
-    "notes": "Beklenenden de kotu: sessizce fail etmek yerine yanlis bir fiil analizine (soylemek?) kayarak anlamsiz cikti uretiyor. Faz 4'te kok neden incelenecek."
+    "notes": "FAZ 3'TE IYILESTI (kismen): eskiden (Faz 0-2) sessizce YANLIS bir fiil okumasina kayip anlamsiz cikti ('he/she say') uretiyordu - 'sessiz yanlis', en tehlikeli sinif. Faz 3'un skorlamasi bu zayif/spekulatif okumayi artik ELIYOR ve dogru fiil bulunamadigi icin TEMIZ SEKILDE fail ediyor ('Translation failed' -> AI'ya duser). Hala baseline_correct:false CUNKU tam cozum degil (kopula/isim cumlesi destegi Faz 4'un isi), ama 'gurultulu basarisizlik' 'sessiz yanlis'tan KESINLIKLE daha iyi - regresyon degil, kasitli bir guvenilirlik kazanci."
   },
   {
     "id": "isim_cumlesi_03",
@@ -220,9 +220,9 @@
     "tr": "yarın geleceğim",
     "category": "gelecek_zaman",
     "gold_en": ["I will come tomorrow"],
-    "prolog_baseline": "he/she eats",
+    "prolog_baseline": "Translation failed",
     "baseline_correct": false,
-    "notes": "Onceden bozuk, kok nedeni bu turda incelenmedi (butce disi). Muhtemelen 'yarin' kelimesinin bir fiil kokune yanlis eslesmesi. Faz 1/3'te ele alinacak."
+    "notes": "Faz 3'te teshis edildi: 'geleceğim' (gel+ecek+im, future) DOGRU okumayi HICBIR ZAMAN uretmiyor - tr_verbs.pl'de Faz 1'de belgelenen ek-sonu-ankraj hatasi ('e' tense_suffix'i kelimenin ORTASINDA eslesip yanlislikla tense=optative uretiyor) yuzunden. AYRICA 'gelecek' tesadufen gecerli bir isim de ('the future', softening_reversal ile 'gelecek' kokune eslesiyor) ve 'yarin' de tesadufen 'yar'(ravine)+'in'(genitive) olarak isim okunabiliyor - bu iki spekulatif-ama-gecerli isim okumasi, bozuk fiil okumasindan (score 91) daha yuksek skorla (110+120) kazanip fiilsiz bir 'cumle' olusturuyor, extract_verb fail ediyor. Faz 0-2'de bozuk fiil okumasi hala kazaniyordu ('he/she eats' - baska bir yanlis), Faz 3'te 'gurultulu basarisizliga' donustu. Regresyon DEGIL - ayni onceden belgelenmis ek-ankraj hatasinin farkli bir belirtisi; asil duzeltme o hatanin (ayri bir tur, kapsam disi) cozulmesini bekliyor."
   },
   {
     "id": "belirsiz_01",

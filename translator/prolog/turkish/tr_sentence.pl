@@ -1,75 +1,131 @@
 :- encoding(utf8).
-:- module(tr_sentence, [analyze_sentence/2]).
+:- module(tr_sentence, [analyze_sentence/2, best_analysis_seq/3]).
 
 :- use_module('./tr_verbs.pl').
 :- use_module('./tr_nouns.pl').
 :- use_module('../kb/kb_dynamic.pl').
 :- use_module(tr_analysis).
-
-analyze_sentence([], []).
-
-% --- SORU TESPİTİ ---
-% DUZELTME (Faz 0): analyze_turkish/2 hiçbir zaman question: anahtarı üretmiyor,
-% bu yüzden select/3 her zaman fail edip bu klozu düşürüyordu (soru tespiti
-% hiç çalışmıyordu). question:true doğrudan eklenir, select/3 gerekmez.
-analyze_sentence([Word, Particle | Rest], [Analysis | RestAnalysis]) :-
-    is_question_particle(Particle),
-    tr_verbs:analyze_turkish(Word, VerbAnalysis),
-    Analysis = [question:true | VerbAnalysis],
-    analyze_sentence(Rest, RestAnalysis), !.
-
-% --- SIFAT TAMLAMASI ---
-analyze_sentence([Adj, Noun | Rest], [CombinedAnalysis | RestAnalysis]) :-
-    is_adjective(Adj, AdjEng),
-    tr_nouns:analyze_noun(Noun, NounAnalysis),
-    member(eng:NounEng, NounAnalysis),
-    format(atom(NewEng), "~w ~w", [AdjEng, NounEng]),
-    select(eng:_, NounAnalysis, Temp),
-    CombinedAnalysis = [eng:NewEng | Temp],
-    analyze_sentence(Rest, RestAnalysis), !.
-
-% --- NORMAL ANALİZ ---
-analyze_sentence([Word|Rest], [Analysis|RestAnalysis]) :-
-    analyze_word_wrapper(Word, Analysis),
-    analyze_sentence(Rest, RestAnalysis).
+:- use_module('../kb/scoring.pl').
+:- use_module(library(lists)).
+:- use_module(library(apply)).
 
 /* =============================================================================
-   FAZ 2 NOTU (Prolog Katmani Derinlestirme Plani):
+   FAZ 3 (Prolog Katmani Derinlestirme Plani): CÜMLE-SEVİYESİ SEÇİM
 
-   analyze_word_wrapper/2 artik dogrudan tr_verbs/tr_nouns'un _nd
-   cekirdeklerini tr_analysis:best_reading/2 uzerinden cagiriyor - bu,
-   Faz 1'deki analyze_turkish/2 / analyze_noun/2 shim'lerinin ICINDE zaten
-   yaptigi AYNI cagri (davranis/secim degismedi), sadece Score+Steps'i de
-   yakalayip Feats listesine EK anahtar olarak (score:, steps:, cat:) ekliyor.
-   Bu, mevcut hicbir tuketiciyi (extract_verb, partition_roles, noun_phrase -
-   hepsi member(key:Val,A) ile calisiyor) BOZMAZ (Desen B - "Feats acik
-   liste, genisleme bedava").
+   analyze_sentence/2 artik iki asamali calisir:
 
-   Son kloz artik fail ETMIYOR: kelime hicbir sekilde cozulemezse
-   cat:unknown + surface: ile YUZEY FORMU KORUNARAK devam ediliyor
-   (score:0 - en dusuk guven). Bu, "ya hep ya hic" mimarisinin (bir kelime
-   cozulemezse TUM cumle cokuyordu) kirildigi nokta.
+   1) SEGMENTASYON (segment_words/2): token listesi, "resolved" (soru-eki
+      bigrami/sifat-tamlamasi gibi YAPISAL OLARAK KESIN 2-token kaliplar -
+      bunlarda gercek belirsizlik yok, Faz 1 oncesi de deterministikti) ve
+      "raw" (tek token, ADAY URETIMI gerekir) segmentlerine ayrilir.
+
+   2) VITERBI/BEAM ARAMA (best_analysis_seq/3): her "raw" segment icin
+      tr_verbs/tr_nouns'un _nd cekirdeklerinden TOP-K aday toplanir (Faz
+      1'de sadece EN IYI aday aliniyordu - kategori-ICI belirsizlik
+      cozuluyordu ama kategori-ARASI degil). Artik fiil VE isim okumalari
+      AYNI yarista rekabet ediyor - "okula" gibi kelimelerin (hem "oku"+la
+      fiil hem "okul"+a isim okunabilir) DOGRU kategoriyi SKORLA secmesi
+      buradan geliyor. Komsu adaylar arasi baglam uyumu scoring.pl'deki
+      transition_score/3 ile (collocation_fact/ngram_fact - Faz 0'dan beri
+      yuklenen ama hic kullanilmayan tablolar) olculur.
+
+   analyze_sentence/2 DIS ARAYUZU (que_translator.pl'in kullandigi) HİÇ
+   DEGİŞMEDİ - hala Words listesi alip Feats-listesi-listesi dondurur. Bu,
+   Desen A'nin (nondeterministik cekirdek + eski-isimli shim) cumle
+   seviyesinde uygulanmis hali.
 ============================================================================= */
 
-% Önce zamir mi? → pronoun_fact ile yakala
-analyze_word_wrapper(Word, Result) :-
-    pronoun_fact(Word, Result0), !,
-    Result = [cat:pronoun, score:100, steps:[step(lexicon, pronoun_fact, Word, 0)] | Result0].
+analyze_sentence([], []) :- !.
+analyze_sentence(Words, Analyses) :-
+    best_analysis_seq(Words, Analyses, _Score).
 
-% Fiil analizi (Faz 1 cekirdegi dogrudan - skor/adim yakalanir)
-analyze_word_wrapper(Word, Result) :-
-    tr_analysis:best_reading(tr_verbs:analyze_verb_nd(Word), an(verb,_,Feats,Score,Steps)), !,
-    Result = [cat:verb, score:Score, steps:Steps | Feats].
+% =============================================================================
+% SEGMENTASYON
+% =============================================================================
+% segment_words(+Words, -Segments)
+% Segments: resolved(Feats) | raw(Word)
+segment_words([], []).
+segment_words([Word, Particle | Rest], [resolved(Analysis) | RestSeg]) :-
+    is_question_particle(Particle),
+    tr_analysis:best_reading(tr_verbs:analyze_verb_nd(Word), an(verb,_,Feats,Score,Steps)),
+    !,
+    Analysis = [cat:verb, question:true, score:Score, steps:Steps | Feats],
+    segment_words(Rest, RestSeg).
+segment_words([Adj, Noun | Rest], [resolved(Analysis) | RestSeg]) :-
+    is_adjective(Adj, AdjEng),
+    tr_analysis:best_reading(tr_nouns:analyze_noun_nd(Noun), an(noun,_,Feats,Score,Steps)),
+    !,
+    member(eng:NounEng, Feats),
+    format(atom(NewEng), "~w ~w", [AdjEng, NounEng]),
+    select(eng:_, Feats, Temp),
+    Analysis = [cat:noun, score:Score, steps:Steps, eng:NewEng | Temp],
+    segment_words(Rest, RestSeg).
+segment_words([Word|Rest], [raw(Word) | RestSeg]) :-
+    segment_words(Rest, RestSeg).
 
-% İsim analizi (Faz 1 cekirdegi dogrudan - skor/adim yakalanir)
-analyze_word_wrapper(Word, Result) :-
-    tr_analysis:best_reading(tr_nouns:analyze_noun_nd(Word), an(noun,_,Feats,Score,Steps)), !,
-    Result = [cat:noun, score:Score, steps:Steps | Feats].
+% =============================================================================
+% ADAY ÜRETİMİ (segment basina TOP-K, kategori-ARASI havuzda)
+% =============================================================================
+segment_candidates(resolved(Analysis), [Analysis]) :- !.
+segment_candidates(raw(Word), Candidates) :-
+    findall(Score-Feats, raw_candidate(Word, Feats, Score), Pairs0),
+    ( Pairs0 == []
+    -> Candidates = [[cat:unknown, surface:Word, score:0, steps:[step(lexicon, unresolved, Word, 0)]]]
+    ;  sort(1, @>=, Pairs0, Sorted),
+       length(Sorted, L), K is min(L, 5),
+       length(TopKPairs, K), append(TopKPairs, _, Sorted),
+       findall(F, member(_-F, TopKPairs), Candidates)
+    ).
 
-% Hiçbiri değilse → artik FAIL ETMEZ (Faz 2): yuzey formu korunarak dusuk
-% guvenle devam edilir. Cumlenin tamami AI'ya dusmez sadece bu kelime
-% yuzunden; cevir/4'un guven skoru bunu yansitir.
-analyze_word_wrapper(Word, [cat:unknown, surface:Word, score:0, steps:[step(lexicon, unresolved, Word, 0)]]).
+raw_candidate(Word, Feats, 100) :-
+    pronoun_fact(Word, Feats0),
+    Feats = [cat:pronoun, score:100, steps:[step(lexicon, pronoun_fact, Word, 0)] | Feats0].
+raw_candidate(Word, Feats, Score) :-
+    tr_verbs:analyze_verb_nd(Word, an(verb,_,Feats0,Score,Steps)),
+    Feats = [cat:verb, score:Score, steps:Steps | Feats0].
+raw_candidate(Word, Feats, Score) :-
+    tr_nouns:analyze_noun_nd(Word, an(noun,_,Feats0,Score,Steps)),
+    Feats = [cat:noun, score:Score, steps:Steps | Feats0].
+
+% =============================================================================
+% VITERBI / BEAM ARAMA
+% =============================================================================
+% best_analysis_seq(+Words, -BestSeq, -TotalScore)
+best_analysis_seq([], [], 0) :- !.
+best_analysis_seq(Words, BestSeq, TotalScore) :-
+    segment_words(Words, Segments),
+    maplist(segment_candidates, Segments, CandidateLists),
+    viterbi(CandidateLists, BestSeq, TotalScore).
+
+viterbi([FirstCands|RestCands], BestPath, BestScore) :-
+    maplist(init_path, FirstCands, Beam0),
+    foldl(viterbi_step, RestCands, Beam0, FinalBeam),
+    beam_topk_paths(FinalBeam, 1, [BestScore-RevPath|_]),
+    reverse(RevPath, BestPath).
+
+init_path(Feats, Score-[Feats]) :- analysis_score_of(Feats, Score).
+
+viterbi_step(Cands, BeamIn, BeamOut) :-
+    findall(NewScore-[Cand|Path],
+        ( member(PrevScore-Path, BeamIn),
+          Path = [PrevFeats|_],
+          member(Cand, Cands),
+          analysis_score_of(Cand, CandScore),
+          scoring:transition_score(PrevFeats, Cand, TDelta),
+          NewScore is PrevScore + CandScore + TDelta
+        ),
+        AllExtensions),
+    beam_topk_paths(AllExtensions, 5, BeamOut).
+
+analysis_score_of(Feats, Score) :- ( member(score:S, Feats) -> Score = S ; Score = 100 ).
+
+% beam_topk_paths(+Paths, +K, -TopK): Score-Path ciftlerini skora gore
+% AZALAN, KARARLI (sort/4 @>=) sirala - bkz. tr_analysis:beam/3 ile ayni
+% ilke (esit skorlu yollar SILINMEZ, uretim/aday sirasi korunur).
+beam_topk_paths(Paths, K, TopK) :-
+    sort(1, @>=, Paths, Sorted),
+    length(Sorted, L), Kc is min(L, K),
+    length(TopK, Kc), append(TopK, _, Sorted).
 
 % =================================================================
 % TÜRKÇE KİŞİ ZAMİRLERİ

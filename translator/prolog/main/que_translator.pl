@@ -247,8 +247,16 @@ analysis_to_dict(WordFallback, A, Dict) :-
     ( member(cat:Cat, A) -> true ; Cat = other ),
     ( member(score:Score, A) -> true ; Score = 100 ),
     ( member(steps:Steps, A) -> maplist(step_to_dict, Steps, StepDicts) ; StepDicts = [] ),
+    % FAZ 3: root/tense/person/eng ayrica ACIK ALANLAR olarak eklendi - bu,
+    % translation.html'deki (onceden hicbir zaman dolmayan) "Analiz
+    % Detaylari" bloğunu bedavaya canlandirir (bkz. views.py).
+    ( member(root:Root, A) -> true ; Root = null ),
+    ( member(tense:Tense, A) -> true ; Tense = null ),
+    ( member(person:Person, A) -> true ; Person = null ),
+    ( member(eng:Eng, A) -> true ; Eng = null ),
     format(atom(SurfStr), "~w", [Surf]),
-    Dict = _{surface: SurfStr, cat: Cat, score: Score, steps: StepDicts}.
+    Dict = _{surface: SurfStr, cat: Cat, score: Score, steps: StepDicts,
+              root: Root, tense: Tense, person: Person, eng: Eng}.
 
 step_to_dict(step(Stage, Rule, Detail, Delta), _{stage: Stage, rule: Rule, detail: DetailStr, delta: Delta}) :-
     format(atom(DetailStr), "~p", [Detail]).
