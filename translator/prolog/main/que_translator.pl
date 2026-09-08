@@ -31,9 +31,23 @@ cevir(Sentence, Output, Confidence, DerivationJson) :-
     tokenize_sentence(Sentence, Words),
     tr_sentence:analyze_sentence(Words, Analyses),
     !,
-    ( build_english_sentence(Analyses, OutAtom)
+    ( build_english_sentence(Analyses, OutAtom, PredKind)
     -> Output = OutAtom,
-       compute_confidence(Analyses, Confidence)
+       compute_confidence(Analyses, Confidence0),
+       % FAZ 4: baglamsiz TEK KELIMELIK "cumleler" (ör. "gül" -> "is rose")
+       % implicit_copula fallback'inin EN ZAYIF varsayimidir - hicbir acik
+       % dilbilgisel isaret (kopula eki, "değil", vb.) YOK, sadece "elde ne
+       % varsa kopula yuklemi say" varsayimi. Kelimenin KENDI morfolojik
+       % skoru (110-130 gibi) yuksek olsa bile bu, cok kelimeli bir isim
+       % cumlesindeki (ör. "hava güzel", "bu kitap kırmızı" - GERCEK ozne+
+       % yuklem yapisi VAR) implicit_copula ile AYNI guvenilirlikte DEGIL.
+       % Sadece TEK kelimelik durumda ceza uygulanir - coklu kelimeli
+       % (yapisal olarak daha guvenilir) implicit-kopula cumleleri
+       % etkilenmez.
+       ( PredKind == implicit_copula, length(Analyses, 1)
+       -> Confidence is max(0, Confidence0 - 40)
+       ;  Confidence = Confidence0
+       )
     ;  Output = none,
        Confidence = 0
     ),
@@ -69,15 +83,18 @@ tokenize_sentence('', []).
 % --- CÜMLE İNŞASI ---
 % Explicit özne var mı kontrol et → varsa fiil içindeki pronoun'u atla
 
-build_english_sentence(Analyses, Out) :-
+build_english_sentence(Analyses, Out, PredKind) :-
     partition_unknowns(Analyses, KnownAnalyses, UnknownSurfaces),
-    extract_verb(KnownAnalyses, VerbAnalysis, EnRoot, OtherAnalyses),
+    extract_predicate(KnownAnalyses, PredAnalysis, PredKind, EnRoot, OtherAnalyses),
     partition_roles(OtherAnalyses, Subject, Object, Indirects),
 
-    % Eğer cümlede açık özne varsa fiil Subject üretmeden oluşturulsun
-    ( Subject \= ''
-    ->  verb_chunk_no_subject(VerbAnalysis, EnRoot, VerbChunk)
-    ;   verb_chunk_with_subject(VerbAnalysis, EnRoot, VerbChunk)
+    ( PredKind == verb
+    -> ( Subject \= ''
+       ->  verb_chunk_no_subject(PredAnalysis, EnRoot, VerbChunk)
+       ;   verb_chunk_with_subject(PredAnalysis, EnRoot, VerbChunk)
+       )
+    ;  % copula | implicit_copula (FAZ 4 - isim cümleleri)
+       copula_chunk(Subject, PredAnalysis, EnRoot, VerbChunk)
     ),
 
     ( Subject \= '' -> Parts1 = [Subject, VerbChunk] ; Parts1 = [VerbChunk] ),
@@ -100,13 +117,67 @@ partition_unknowns([A|Rest], Known, [Surface|Unk]) :-
 partition_unknowns([A|Rest], [A|Known], Unk) :-
     partition_unknowns(Rest, Known, Unk).
 
-% --- FİİL İŞLEME ---
-% extract_verb/4: VerbAnalysis + EnRoot + Others döndürür
-extract_verb(Analyses, VerbAnalysis, EnRoot, Others) :-
+% --- YÜKLEM (FİİL / KOPULA) TESPİTİ ---
+% extract_predicate/5: PredAnalysis + PredKind (verb|copula|implicit_copula)
+% + EnRoot + Others döndürür.
+%
+% FAZ 4: eskiden sadece FİİL aranırdı (extract_verb/4) - fiilsiz cümleler
+% ("hava güzel") KOMPLE fail ediyordu. Artik once fiil, sonra ACIK kopula
+% (ör. "öğrenciyim", "doktor değil") denenir; hicbiri yoksa SON CARE olarak
+% cumledeki ilk isim/sifat okumasi ÖRTÜK 3.tekil simdiki-zaman kopula
+% yuklemi sayilir ("hava güzel" -> "the weather IS nice") - Turkce'de
+% kopula dusurme cok yaygindir. Bu bir VARSAYIMDIR (kesin dilbilgisel
+% isaret degil), ama fail etmekten iyidir.
+extract_predicate(Analyses, PredAnalysis, verb, EnRoot, Others) :-
     select(A, Analyses, Others),
+    member(cat:verb, A),
     member(root:TrRoot, A),
     kb_dynamic:verb_root(TrRoot, EnRoot, _),
-    VerbAnalysis = A, !.
+    PredAnalysis = A, !.
+
+extract_predicate(Analyses, PredAnalysis, copula, EnRoot, Others) :-
+    select(A, Analyses, Others),
+    member(cat:copula, A),
+    member(eng:EnRoot, A),
+    PredAnalysis = A, !.
+
+% NOT: implicit_copula, LISTENIN SONUNDAN basa dogru arar (reverse +
+% select) - Turkce yuklem-SONDA bir dil (SOV); "hava güzel" icin yuklem
+% "güzel" (SON kelime), "hava" (İLK kelime) OZNE olmali. Duz select/3
+% listenin BASINDAN eslesirdi ("hava"yi yanlislikla yuklem yapardi).
+extract_predicate(Analyses, PredAnalysis, implicit_copula, EnRoot, Others) :-
+    reverse(Analyses, RevAnalyses),
+    select(A, RevAnalyses, RevOthers),
+    member(cat:CatA, A), member(CatA, [noun, adj]),
+    member(eng:EnRoot, A),
+    PredAnalysis = A,
+    reverse(RevOthers, Others), !.
+
+% --- KOPULA İŞLEME (FAZ 4) ---
+% copula_chunk(+Subject, +PredAnalysis, +EnRoot, -VP)
+% Subject cumlede acikca varsa (ör. "o doktor değil" -> Subject='he/she')
+% ONUN kisi/cogullugunu KULLANMAK gerekir, ama partition_roles zaten
+% Subject'i STRING olarak urettigi icin (İngilizce kelime, ör. 'he/she')
+% buradan Person/Plurality geri cikaramayiz - bu yuzden PredAnalysis'in
+% KENDI (varsayilan 3.tekil) person/plurality'si kullanilir. Ozne acikca
+% 1./2. sahis bir zamirse (ör. "ben ... değil") kopula formu YANLIS
+% olabilir (says "is" olmasi gerekirken) - bilinen sinirlama, kapsam disi
+% (bkz. tr_copula.pl basindaki NOT).
+copula_chunk(_Subject, A, EnRoot, VP) :-
+    ( member(person:Person, A) -> true ; Person = 3 ),
+    ( member(plurality:Plurality, A) -> true ; Plurality = singular ),
+    ( member(negation:Neg, A) -> true ; Neg = false ),
+    en_rules:conjugate_copula(Person, Plurality, Neg, Aux),
+    predicate_np(A, EnRoot, NP),
+    format(atom(VP), "~w ~w", [Aux, NP]).
+
+% predicate_np/3: isim yuklemi icin a/an artikeli ekler (ör. "student" ->
+% "a student"), sifat yuklemi icin EKLEMEZ (ör. "nice" -> "nice").
+% Tam artikel dogrulugu (the/a/an ayrimi) hedeflenmiyor - bkz. plan Faz 4.
+predicate_np(A, EnRoot, NP) :-
+    member(predtype:noun, A), !,
+    en_rules:add_article(EnRoot, NP).
+predicate_np(_, EnRoot, EnRoot).
 
 % Özne ile birlikte tam fiil cümlesi (I came, she goes...)
 verb_chunk_with_subject(A, EnRoot, VP) :-
@@ -141,8 +212,15 @@ partition_roles([A|Rest], Subj, Obj, Indirects) :-
     noun_phrase(A, Obj),
     partition_roles(Rest, Subj, '', Indirects), !.
 
+% DUZELTME (Faz 4): case:none (tr_nouns'un hal eki bulunamadiginda urettigi
+% ACIK deger) eskiden bu guard'a UYMUYORDU - ne case:nominative ne de
+% "case: anahtari hic yok" (case:none, anahtar VAR ama degeri 'none')
+% oldugu icin bu kloz atlanip catch-all klozda (asagida) SESSIZCE
+% DUSUYORDU. Gercek veriyle bulundu: "ben" (case:nominative bekleniyordu)
+% Faz 3'un kategori-arasi rekabetinde bazen bir NOUN okumasi (case:none)
+% olarak kazanabiliyor - bu durumda ozne TAMAMEN KAYBOLUYORDU.
 partition_roles([A|Rest], Subj, Obj, Indirects) :-
-    (member(case:nominative, A) ; \+ member(case:_, A)),
+    ( member(case:nominative, A) ; member(case:none, A) ; \+ member(case:_, A) ),
     noun_phrase(A, Subj),
     partition_roles(Rest, '', Obj, Indirects), !.
 

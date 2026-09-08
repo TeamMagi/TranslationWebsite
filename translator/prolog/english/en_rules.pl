@@ -7,7 +7,9 @@
     get_present_participle/2,
     get_past_simple/3,
     get_past_participle/2,
-    subject_pronoun/3
+    subject_pronoun/3,
+    conjugate_copula/4,
+    add_article/2
 ]).
 
 % DÜZELTME: [] listesini kaldırdık, her şeyi import etsin.
@@ -218,3 +220,37 @@ subject_pronoun(3, singular, 'he/she').
 subject_pronoun(1, plural, we).
 subject_pronoun(2, plural, you).
 subject_pronoun(3, plural, they).
+
+% =============================================================================
+% KOPULA (EK-FİİL) ÇEKİMİ - FAZ 4
+% =============================================================================
+% conjugate_copula(+Person, +Plurality, +Negation, -Aux)
+% "to be" ("am/is/are") - kaynak DB'den DEGIL, sabit bir tablodan (İngilizce
+% "to be" cekimleri kapali/sonlu bir kume, kisi+cogulluktan turetilebilir -
+% copula_suffix tablosundaki "english" alanina ihtiyac yok).
+%
+% ONEMLI KAPSAM: DB'deki copula_suffix kayitlarinin hepsi tense=present
+% (bkz. gercek veri incelemesi) - bu yuzden Faz 4 SADECE simdiki zaman
+% kopula uretiyor (was/were - gecmis zaman kopula - kapsam disi).
+conjugate_copula(Person, Plurality, Negation, Aux) :-
+    be_form(Person, Plurality, BaseForm),
+    ( Negation == true
+    -> format(atom(Aux), "~w not", [BaseForm])
+    ;  Aux = BaseForm
+    ).
+
+be_form(1, singular, am) :- !.
+be_form(3, singular, is) :- !.
+be_form(_, _, are).
+
+% add_article(+EnRoot, -NP)
+% Basit a/an kurali - Turkce'de artikel sistemi yok, İngilizce'de isim
+% yuklemleri icin ZORUNLU. Tam dogruluk hedeflenmiyor (bkz. plan Faz 4
+% notu) - "the" ile "a/an" arasindaki ayrim (belirlilik) bu kapsamda YOK,
+% her zaman belgisiz artikel (a/an) kullanilir.
+add_article(EnRoot, NP) :-
+    atom_string(EnRoot, S),
+    string_chars(S, [First|_]),
+    downcase_atom(First, FirstLower),
+    ( member(FirstLower, [a,e,i,o,u]) -> Art = an ; Art = a ),
+    format(atom(NP), "~w ~w", [Art, EnRoot]).

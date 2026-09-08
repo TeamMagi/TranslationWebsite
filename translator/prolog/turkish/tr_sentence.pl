@@ -3,6 +3,7 @@
 
 :- use_module('./tr_verbs.pl').
 :- use_module('./tr_nouns.pl').
+:- use_module('./tr_copula.pl').
 :- use_module('../kb/kb_dynamic.pl').
 :- use_module(tr_analysis).
 :- use_module('../kb/scoring.pl').
@@ -60,8 +61,30 @@ segment_words([Adj, Noun | Rest], [resolved(Analysis) | RestSeg]) :-
     select(eng:_, Feats, Temp),
     Analysis = [cat:noun, score:Score, steps:Steps, eng:NewEng | Temp],
     segment_words(Rest, RestSeg).
+% FAZ 4: "X değil" - kopula OLUMSUZLAMA parcaciği. "değil" ayri bir
+% kelimedir (ek degil), bu yuzden BIGRAM olarak ele alinir. KAPSAM: sadece
+% "cıplak yüklem + değil" (ör. "doktor değil", "güzel değil") - kisi
+% varsayilan 3.tekildir (gercek ozne cumlede baska yerde bir zamirse, ör.
+% "ben ... değil" yerine dogrusu "değilim" olurdu - o durum kapsam disi,
+% bkz. tr_copula.pl basindaki NOT).
+segment_words([Word, 'değil' | Rest], [resolved(Analysis) | RestSeg]) :-
+    predicate_candidate(Word, Feats0, Score0),
+    !,
+    Steps = [step(lexicon, negation_particle, 'değil', 0)],
+    Analysis = [cat:copula, score:Score0, steps:Steps, tense:present,
+                person:3, plurality:singular, negation:true | Feats0],
+    segment_words(Rest, RestSeg).
+
 segment_words([Word|Rest], [raw(Word) | RestSeg]) :-
     segment_words(Rest, RestSeg).
+
+% predicate_candidate/3: "değil"den once gelen ciplak isim/sifat govdesi.
+predicate_candidate(Word, [root:Root, eng:Eng, predtype:noun], Score) :-
+    tr_analysis:best_reading(tr_nouns:analyze_noun_nd(Word), an(noun,_,Feats0,Score,_)),
+    member(root:Root, Feats0), member(eng:Eng, Feats0), !.
+predicate_candidate(Word, [root:Word, eng:Eng, predtype:adj], Score) :-
+    kb_dynamic:meaning_fact(Word, Eng, adj, Freq, _),
+    Score is min(100, 60 + Freq).
 
 % =============================================================================
 % ADAY ÜRETİMİ (segment basina TOP-K, kategori-ARASI havuzda)
@@ -77,15 +100,33 @@ segment_candidates(raw(Word), Candidates) :-
        findall(F, member(_-F, TopKPairs), Candidates)
     ).
 
-raw_candidate(Word, Feats, 100) :-
+% NOT: skor 130 (diger kaynaklardan kasitli olarak yuksek) - zamirler
+% KAPALI bir sinif (sonlu, DB-disi, elle tanimli tablo); acik-sinif bir
+% kok (ör. noun_root) ile TESADUFEN cakismasi (ör. "ben" ayni zamanda
+% "dogum lekesi" anlaminda bir isim kokü) neredeyse HER ZAMAN yanlis
+% okumadir - zamir okumasi baski kazanmali. Bu cakisma gercek veriyle
+% dogrulandi ("ben öğrenciyim" -> önceden "am a student" oluyordu, "I"
+% ozne noun-okumasi kazandigi icin kayboluyordu).
+raw_candidate(Word, Feats, 130) :-
     pronoun_fact(Word, Feats0),
-    Feats = [cat:pronoun, score:100, steps:[step(lexicon, pronoun_fact, Word, 0)] | Feats0].
+    Feats = [cat:pronoun, score:130, steps:[step(lexicon, pronoun_fact, Word, 0)] | Feats0].
 raw_candidate(Word, Feats, Score) :-
     tr_verbs:analyze_verb_nd(Word, an(verb,_,Feats0,Score,Steps)),
     Feats = [cat:verb, score:Score, steps:Steps | Feats0].
 raw_candidate(Word, Feats, Score) :-
     tr_nouns:analyze_noun_nd(Word, an(noun,_,Feats0,Score,Steps)),
     Feats = [cat:noun, score:Score, steps:Steps | Feats0].
+% FAZ 4: kopula (ek-fiil ile bitisik yuklem, ör. "öğrenciyim") ve sifat
+% (ör. "güzel" tek basina, kopula EKSIZ - Turkce'de 3.tekil kopula sik sik
+% dusurulur) aday kaynaklari. Bagimsiz kaynaklar - tr_nouns'un olasi
+% (basarisiz kalan) iyelik-okuma girisimiyle CAKISMAZ, bkz. tr_copula.pl.
+raw_candidate(Word, Feats, Score) :-
+    tr_copula:analyze_copula_nd(Word, an(copula,_,Feats0,Score,Steps)),
+    Feats = [cat:copula, score:Score, steps:Steps | Feats0].
+raw_candidate(Word, Feats, Score) :-
+    kb_dynamic:meaning_fact(Word, Eng, adj, Freq, _Sem),
+    Score is min(100, 60 + Freq),
+    Feats = [cat:adj, score:Score, steps:[step(lexicon, adjective, Word, 0)], root:Word, eng:Eng].
 
 % =============================================================================
 % VITERBI / BEAM ARAMA

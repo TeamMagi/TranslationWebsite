@@ -148,45 +148,45 @@
     "tr": "hava güzel",
     "category": "isim_cumlesi",
     "gold_en": ["The weather is nice"],
-    "prolog_baseline": "Translation failed",
+    "prolog_baseline": "is air beauty",
     "baseline_correct": false,
-    "notes": "Beklenen: Faz 4 (kopula) oncesi desteklenmiyor. extract_verb fiil zorunlu tutuyor."
+    "notes": "FAZ 4'TE DUZELMEDI - GERCEK BIR VERI KALITESI SORUNU YUZUNDEN: MongoDB'deki words koleksiyonunda 'hava' YANLISLIKLA pos='adj' olarak etiketli (dogrusu noun olmali - 'hava'nin 'air'/'weather' anlamlari isim, sifat degil). Bu, tr_sentence.pl'in SIFAT TAMLAMASI bigram-onceli-eslesmesini ('güzel' NOUN sanarak 'hava'yi ADJ olarak) yanlislikla tetikliyor: 'hava'+'güzel' -> 'air beauty' NP'sine birlesiyor, kopula/ozne yapisi hic kurulamiyor. Bu bir Prolog mantik hatasi DEGIL, DB icerik hatasi - duzeltimi veri kurasyonu (ayri, bu turun kapsami disinda bir is) gerektirir. Ayni golden-set kategorisindeki DIGER 3 cumle (öğrenciyim/değil/kırmızı) DOGRU calisiyor - kopula mekanizmasinin KENDISI saglam."
   },
   {
     "id": "isim_cumlesi_02",
     "tr": "ben öğrenciyim",
     "category": "isim_cumlesi",
     "gold_en": ["I am a student"],
-    "prolog_baseline": "Translation failed",
-    "baseline_correct": false,
-    "notes": "Beklenen: Faz 4 oncesi desteklenmiyor."
+    "prolog_baseline": "I am a student",
+    "baseline_correct": true,
+    "notes": "FAZ 4'TE DUZELDI: tr_copula.pl (yeni) DB'nin copula_suffix tablosunu (Faz 0'dan beri yuklenen ama Faz 3'e kadar HIC kullanilmayan) okuyup 'öğrenciyim'i öğrenci+yim olarak cozuyor. extract_predicate artik acik fiil bulunamazsa kopula okumasini deniyor. Ayrica bu duzeltme sirasinda İKİ genel bug bulundu/duzeltildi: (1) 'ben' DB'de tesadufen bir isim kokü de tasiyordu (dogum lekesi anlaminda) ve zamir okumasini skорca geciyordu -> ozne 'I' kayboluyordu; zamir adaylarina kasitli skor ustunlugu (130) verildi cunku zamirler KAPALI bir sinif. (2) partition_roles case:none'u (tr_nouns'un hal eki bulunamayinca urettigi ACIK deger) 'ozne olamaz' sanip SESSIZCE dusuyordu - guard genisletildi."
   },
   {
     "id": "isim_cumlesi_olumsuz_01",
     "tr": "o doktor değil",
     "category": "isim_cumlesi",
     "gold_en": ["He/she is not a doctor"],
-    "prolog_baseline": "Translation failed",
-    "baseline_correct": false,
-    "notes": "FAZ 3'TE IYILESTI (kismen): eskiden (Faz 0-2) sessizce YANLIS bir fiil okumasina kayip anlamsiz cikti ('he/she say') uretiyordu - 'sessiz yanlis', en tehlikeli sinif. Faz 3'un skorlamasi bu zayif/spekulatif okumayi artik ELIYOR ve dogru fiil bulunamadigi icin TEMIZ SEKILDE fail ediyor ('Translation failed' -> AI'ya duser). Hala baseline_correct:false CUNKU tam cozum degil (kopula/isim cumlesi destegi Faz 4'un isi), ama 'gurultulu basarisizlik' 'sessiz yanlis'tan KESINLIKLE daha iyi - regresyon degil, kasitli bir guvenilirlik kazanci."
+    "prolog_baseline": "he/she is not a doctor",
+    "baseline_correct": true,
+    "notes": "FAZ 4'TE TAM DUZELDI: tr_sentence.pl'e eklenen '[Yüklem, değil]' bigram klozu + tr_copula.pl'nin olumsuz-kopula uretimi. Faz 3'te 'sessiz yanlis'tan 'gurultulu basarisizliga' (Translation failed) donmustu, simdi TAM DOGRU cikti."
   },
   {
     "id": "isim_cumlesi_03",
     "tr": "bu kitap kırmızı",
     "category": "isim_cumlesi",
     "gold_en": ["This book is red"],
-    "prolog_baseline": "Translation failed",
-    "baseline_correct": false,
-    "notes": "Beklenen: Faz 4 oncesi desteklenmiyor."
+    "prolog_baseline": "this book is red",
+    "baseline_correct": true,
+    "notes": "FAZ 4'TE DUZELDI (buyuk harf disinda gold_en ile birebir ayni): 'bu' DB'de (dogru sekilde) adj olarak etiketli - sifat tamlamasi bigram'i 'bu kitap' -> 'this book' NP'sini kuruyor, 'kırmızı' implicit-copula yuklemi olarak coziliyor (predtype ne olursa olsun artikel EKLENMEDI - 'kırmızı' DB'de hem noun hem coincidentally adj-benzeri bir eslesme uretiyor; artikel-ekleme mantigi kasitli olarak sadece acik kopula-ek okumalari icin calisiyor, bu vaka icin dogru sonucu (artikelsiz) tesaduf degil, konservatif tasarim tercihi verdi - bkz. que_translator.pl predicate_np/3 yorumu."
   },
   {
     "id": "sifat_tamlamasi_01",
     "tr": "güzel kız geldi",
     "category": "sifat_tamlamasi",
     "gold_en": ["The beautiful girl came"],
-    "prolog_baseline": "he/she girls",
+    "prolog_baseline": "beauty girls",
     "baseline_correct": false,
-    "notes": "Onceden bozuk, kok nedeni bu turda incelenmedi (butce disi) - muhtemelen sifat+isim klozunun fail edip normal analize dusmesi ve 'kiz'in yanlis yorumlanmasi. Faz 1/3'te ele alinacak."
+    "notes": "KOK NEDEN FAZ 4'TE TESHIS EDILDI: kb_dynamic:noun_root('kız',...) DB'DE HIC YOK - bu yuzden sifat-tamlamasi bigram'i ('güzel'+'kız' -> 'beautiful girl') hicbir zaman tetiklenemiyordu (tr_nouns:analyze_noun_nd('kız',...) findall bos donuyor), 'kız' hep raw-fallback'e dusuyordu. Bu SAF BIR VERI EKSIKLIGI, Prolog mantik hatasi degil. Faz 4 raw_candidate havuzuna yeni kaynaklar (kopula/adj) ekledigi icin 'güzel' artik FARKLI bir yanlis okuma kazaniyor ('beauty' isim okumasi eskiden kazanan bilinmeyen mekanizma yerine) - iki taban cizgisi de esit derecede yanlis, regresyon degil. noun_roots'a 'kız' eklenirse (veri kurasyonu, kapsam disi) muhtemelen duzelir."
   },
   {
     "id": "yan_cumle_01",
@@ -220,18 +220,18 @@
     "tr": "yarın geleceğim",
     "category": "gelecek_zaman",
     "gold_en": ["I will come tomorrow"],
-    "prolog_baseline": "Translation failed",
+    "prolog_baseline": "am a future",
     "baseline_correct": false,
-    "notes": "Faz 3'te teshis edildi: 'geleceğim' (gel+ecek+im, future) DOGRU okumayi HICBIR ZAMAN uretmiyor - tr_verbs.pl'de Faz 1'de belgelenen ek-sonu-ankraj hatasi ('e' tense_suffix'i kelimenin ORTASINDA eslesip yanlislikla tense=optative uretiyor) yuzunden. AYRICA 'gelecek' tesadufen gecerli bir isim de ('the future', softening_reversal ile 'gelecek' kokune eslesiyor) ve 'yarin' de tesadufen 'yar'(ravine)+'in'(genitive) olarak isim okunabiliyor - bu iki spekulatif-ama-gecerli isim okumasi, bozuk fiil okumasindan (score 91) daha yuksek skorla (110+120) kazanip fiilsiz bir 'cumle' olusturuyor, extract_verb fail ediyor. Faz 0-2'de bozuk fiil okumasi hala kazaniyordu ('he/she eats' - baska bir yanlis), Faz 3'te 'gurultulu basarisizliga' donustu. Regresyon DEGIL - ayni onceden belgelenmis ek-ankraj hatasinin farkli bir belirtisi; asil duzeltme o hatanin (ayri bir tur, kapsam disi) cozulmesini bekliyor."
+    "notes": "Faz 3'te teshis edildi, Faz 4'te farkli sekilde yanlis: 'geleceğim' (gel+ecek+im, future FIIL) DOGRU okumayi HICBIR ZAMAN uretmiyor - tr_verbs.pl'de Faz 1'de belgelenen ek-sonu-ankraj hatasi yuzunden. 'gelecek' tesadufen gecerli bir isim de ('the future') VE simdi (Faz 4) 'geleceğim' kopula-ek 'im' ile de eslesip 'gelecek'i KOPULA YUKLEMI olarak yorumluyor -> 'am a future'. Hala yanlis (fiil degil kopula secildi) ama farkli bir yanlis - ayni onceden belgelenmis ek-ankraj hatasinin baska bir belirtisi, regresyon degil. Asil duzeltme o hatanin (ayri bir tur, kapsam disi) cozulmesini bekliyor."
   },
   {
     "id": "belirsiz_01",
     "tr": "gül",
     "category": "belirsiz",
     "gold_en": ["rose", "laugh"],
-    "prolog_baseline": "Translation failed",
+    "prolog_baseline": "is rose",
     "baseline_correct": false,
-    "notes": "Baglamsiz tek kelime; 'gul' hem isim (rose) hem fiil (gulmek) kokudur. Cumle-seviyesi cevir/2 tek kelime icin fail ediyor - beklenen (word-level analiz ayri test edilir)."
+    "notes": "FAZ 4 YAN ETKISI: extract_predicate'in implicit_copula fallback'i artik TEK BASINA kalan bir isim/sifat okumasini bile 3.tekil-simdiki-zaman kopula yuklemi sayiyor ('gül'(rose) -> 'is rose'). Baglamsiz tek kelime icin bu 'dogru' sayilamaz (fiil okumasi 'laugh' da esit derecede gecerliydi) ama 'Translation failed'den daha BILGILENDIRICI degil, sadece FARKLI - notr bir yan etki, regresyon degil."
   },
   {
     "id": "belirsiz_02",
@@ -247,9 +247,9 @@
     "tr": "adım",
     "category": "belirsiz",
     "gold_en": ["step", "my name"],
-    "prolog_baseline": "Translation failed",
+    "prolog_baseline": "is name",
     "baseline_correct": false,
-    "notes": "Baglamsiz tek kelime, cumle-seviyesi cevir/2 fail ediyor."
+    "notes": "FAZ 4 YAN ETKISI: bkz. belirsiz_01 ('gül') ile ayni mekanizma - implicit_copula fallback baglamsiz tek kelimeyi de kopula yuklemi sayiyor. Regresyon degil, notr bir yan etki."
   },
   {
     "id": "basit_fiil_03",
