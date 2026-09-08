@@ -193,9 +193,9 @@
     "tr": "geldiğini gördüm",
     "category": "yan_cumle",
     "gold_en": ["I saw that he/she came"],
-    "prolog_baseline": "he/she came",
-    "baseline_correct": false,
-    "notes": "Beklenen: Faz 5 (yan cumle -digi) oncesi desteklenmiyor; 'gordum' (ana fiil) kayboluyor."
+    "prolog_baseline": "I saw that he/she came",
+    "baseline_correct": true,
+    "notes": "FAZ 5d'DE TAM DUZELDI (gold_en ile BIREBIR AYNI): tr_clause.pl'nin strip_nominalized_nd/5'i (SADECE 3.tekil+belirtme hali kapsaminda, bkz. modul basi NOT) '-diğini' ekini soyup 'gel'i cozuyor, que_translator.pl bunu object_clause: olarak ana fiilin (gördüm) nesnesine yerlestiriyor. Bu, plan'in en zor gordugu alt-asamaydi ('tek basina 1-4. fazlarin toplami kadar is cikarabilir' diye tahmin edilmisti) - kalip-tabanli (tam bilesimsel morfoloji degil, sabit son-ek listesi) bir yaklasimla dar ama isleyen bir kapsamda tamamlandi."
   },
   {
     "id": "yan_cumle_02",
@@ -268,6 +268,24 @@
     "prolog_baseline": "I am loving him/her",
     "baseline_correct": false,
     "notes": "Yapisal olarak dogru ama Ingilizcede durum fiili (sevmek) suregen zamanda (loving) dogal degil - kucuk bir akicilik kusuru, kapsam disi."
+  },
+  {
+    "id": "yan_cumle_04",
+    "tr": "gelince gitti",
+    "category": "yan_cumle",
+    "gold_en": ["He/she left upon coming", "When he/she came, he/she left"],
+    "prolog_baseline": "he/she went upon coming",
+    "baseline_correct": true,
+    "notes": "FAZ 5b'nin TEMPORAL kismi (-ince ailesi, tr_clause.pl:strip_adverbial_nd/4). gold_en'in ilk secenegiyle yapisal olarak ayni ('left'/'went' es anlamli farki disinda). -ince Turkce'de kisi eki almadigi icin (bkz. tr_clause.pl notu) morfoloji basit kaldi."
+  },
+  {
+    "id": "yan_cumle_05",
+    "tr": "gelen adam gitti",
+    "category": "yan_cumle",
+    "gold_en": ["The man who came left", "The coming man left"],
+    "prolog_baseline": "coming man went",
+    "baseline_correct": false,
+    "notes": "FAZ 5c (-en/-an sifat-fiil, tr_clause.pl:strip_participle_nd/3): yapisal olarak DOGRU (mevcut sifat-tamlamasi kalibiyla ayni mekanizmayi kullaniyor - 'gelen adam' -> 'coming man' NP'si, 'gitti' ana fiil). Sadece artikel ('the') eksik - sistemde ozne konumundaki NP'lere artikel ekleme mekanizmasi yok (predicate_np/3 SADECE kopula yuklemi konumunda calisiyor, bkz. Faz 4 notu) - onceden belgelenmis, genel bir sinirlama, bu faza ozel degil."
   },
   {
     "id": "bilinmeyen_kelime_01",

@@ -8,6 +8,10 @@
 :- use_module('../kb/kb_dynamic.pl').
 :- use_module(tr_analysis).
 :- use_module('../kb/scoring.pl').
+% FAZ 5d: get_present_participle/subject_pronoun/get_past_simple
+% dogrudan burada (segment_words icinde) kullaniliyor - yan cumle
+% urettigi ic-cumle metnini kurmak icin.
+:- use_module('../english/en_rules.pl').
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 
@@ -88,14 +92,50 @@ segment_words([InfWord, MainWord | Rest], [resolved(Analysis) | RestSeg]) :-
     Analysis = [cat:verb, score:Score, steps:[InfStep|MainSteps], complement:InfEnRoot | MainFeats],
     segment_words(Rest, RestSeg).
 
-% FAZ 5b (sadece MANNER): zarf-fiil ("koşarak geldi" -> "he/she came
-% running"). TEMPORAL (-ince ailesi) kapsam disi, bkz. tr_clause.pl.
+% FAZ 5b: zarf-fiil - hem MANNER (-erek/-arak, "came running") hem
+% TEMPORAL (-ince ailesi, "upon coming") - AdvType degiskeni ile
+% tr_clause:strip_adverbial_nd/4 ikisini de nondeterministik uretir,
+% burada hangisi eslesirse o kullanilir. adverbial_type: anahtari
+% que_translator.pl'e HANGI kalibin ("-ing" mi "upon -ing" mi)
+% uretilecegini bildirir.
 segment_words([AdvWord, MainWord | Rest], [resolved(Analysis) | RestSeg]) :-
-    tr_clause:strip_adverbial_nd(AdvWord, AdvRoot, manner, AdvStep),
+    tr_clause:strip_adverbial_nd(AdvWord, AdvRoot, AdvType, AdvStep),
     kb_dynamic:verb_root(AdvRoot, AdvEnRoot, _),
     tr_analysis:best_reading(tr_verbs:analyze_verb_nd(MainWord), an(verb,_,MainFeats,Score,MainSteps)),
     !,
-    Analysis = [cat:verb, score:Score, steps:[AdvStep|MainSteps], adverbial:AdvEnRoot | MainFeats],
+    Analysis = [cat:verb, score:Score, steps:[AdvStep|MainSteps],
+                adverbial:AdvEnRoot, adverbial_type:AdvType | MainFeats],
+    segment_words(Rest, RestSeg).
+
+% FAZ 5c: sifat-fiil ("gelen adam" -> "the coming man" / "the man who
+% came"). Mevcut sifat-tamlamasi kalibiyla AYNI cikti seklini (cat:noun +
+% birlesik eng:) uretir - partition_roles/noun_phrase hicbir DEGISIKLIK
+% GEREKTIRMEDEN bunu normal bir isim öbeği gibi isler.
+segment_words([PartWord, Noun | Rest], [resolved(Analysis) | RestSeg]) :-
+    tr_clause:strip_participle_nd(PartWord, PartRoot, PartStep),
+    kb_dynamic:verb_root(PartRoot, PartEnRoot, _),
+    tr_analysis:best_reading(tr_nouns:analyze_noun_nd(Noun), an(noun,_,NounFeats,Score,NounSteps)),
+    !,
+    member(eng:NounEng, NounFeats),
+    en_rules:get_present_participle(PartEnRoot, PartGerund),
+    format(atom(NewEng), "~w ~w", [PartGerund, NounEng]),
+    select(eng:_, NounFeats, Temp),
+    Analysis = [cat:noun, score:Score, steps:[PartStep|NounSteps], eng:NewEng | Temp],
+    segment_words(Rest, RestSeg).
+
+% FAZ 5d: isim-fiil - GÖMÜLÜ NESNE CÜMLESİ ("geldiğini gördüm" -> "I saw
+% that he/she came"). KAPSAM: sadece 3.tekil+belirtme hali (bkz.
+% tr_clause.pl basindaki NOT). object_clause: anahtari ana fiile
+% eklenir; que_translator.pl bunu normal Object slotu olarak kullanir.
+segment_words([NomWord, MainWord | Rest], [resolved(Analysis) | RestSeg]) :-
+    tr_clause:strip_nominalized_nd(NomWord, NomRoot, NomPerson, accusative, NomStep),
+    kb_dynamic:verb_root(NomRoot, NomEnRoot, _),
+    tr_analysis:best_reading(tr_verbs:analyze_verb_nd(MainWord), an(verb,_,MainFeats,Score,MainSteps)),
+    !,
+    en_rules:subject_pronoun(NomPerson, singular, NomSubj),
+    en_rules:get_past_simple(NomEnRoot, NomPerson, NomPast),
+    format(atom(ObjClause), "that ~w ~w", [NomSubj, NomPast]),
+    Analysis = [cat:verb, score:Score, steps:[NomStep|MainSteps], object_clause:ObjClause | MainFeats],
     segment_words(Rest, RestSeg).
 
 segment_words([Word|Rest], [raw(Word) | RestSeg]) :-

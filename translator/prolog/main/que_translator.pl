@@ -86,7 +86,12 @@ tokenize_sentence('', []).
 build_english_sentence(Analyses, Out, PredKind) :-
     partition_unknowns(Analyses, KnownAnalyses, UnknownSurfaces),
     extract_predicate(KnownAnalyses, PredAnalysis, PredKind, EnRoot, OtherAnalyses),
-    partition_roles(OtherAnalyses, Subject, Object, Indirects),
+    partition_roles(OtherAnalyses, Subject, Object0, Indirects),
+    % FAZ 5d: PredAnalysis'in object_clause: tasidigi bir gomulu nesne
+    % cumlesi varsa (ör. "geldiğini gördüm" -> "that he/she came"),
+    % partition_roles'un normal (bu durumda bos olan) Object'inin YERINE
+    % kullanilir.
+    ( member(object_clause:ObjClause, PredAnalysis) -> Object = ObjClause ; Object = Object0 ),
 
     ( PredKind == verb
     -> ( Subject \= ''
@@ -204,10 +209,17 @@ verb_chunk_no_subject(A, EnRoot, VP) :-
 % append_clause_suffix/3: tr_sentence.pl'in segment_words/2'sinde
 % eklenen complement:/adverbial: anahtarlarini cekilmis fiile ekler.
 % complement (mastar tümleci): "want" + "to come" -> "want to come"
-% adverbial (zarf-fiil, sadece manner): "came" + "running" -> "came running"
+% adverbial (zarf-fiil):
+%   manner   (-erek/-arak): "came" + "running" -> "came running"
+%   temporal (-ince ailesi): "left" + "upon coming" -> "left upon coming"
 append_clause_suffix(A, VP0, VP) :-
     member(complement:CompEn, A), !,
     format(atom(VP), "~w to ~w", [VP0, CompEn]).
+append_clause_suffix(A, VP0, VP) :-
+    member(adverbial:AdvEnRoot, A),
+    member(adverbial_type:temporal, A), !,
+    en_rules:get_present_participle(AdvEnRoot, AdvGerund),
+    format(atom(VP), "~w upon ~w", [VP0, AdvGerund]).
 append_clause_suffix(A, VP0, VP) :-
     member(adverbial:AdvEnRoot, A), !,
     en_rules:get_present_participle(AdvEnRoot, AdvGerund),
