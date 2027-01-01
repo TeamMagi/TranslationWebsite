@@ -184,6 +184,45 @@ Tarayıcıda şuraya gidin: `http://127.0.0.1:8000/`
 
 ---
 
+## Çeviri modellerini karşılaştırma
+
+`score` için Django, model, veritabanı veya API anahtarı gerekmez. [33 cümlelik test kümesini](https://github.com/TeamMagi/TranslationWebsite/blob/80e74d55dbecc63837bf037a693755a521f89fe1/translator/fixtures/gold_sentences.json) proje kökünde `gold.json` olarak kaydedin. Prolog'un kayıtlı çevirilerini çevrimdışı puanlamak için:
+
+```bash
+python -m pip install -r benchmarks/requirements.txt
+python -m unittest benchmarks.test_compare
+python - <<'PY'
+import json
+with open("gold.json", encoding="utf-8") as data, open("prolog.jsonl", "x", encoding="utf-8") as out:
+    for row in json.load(data):
+        result = dict(id=row["id"], tr=row["tr"], translation=row["prolog_baseline"])
+        print(json.dumps(result, ensure_ascii=False), file=out)
+PY
+python -m benchmarks.compare score gold.json prolog.jsonl
+```
+
+Kendi veri kümeniz için her kayıtta benzersiz bir metin kimliği (`id`), Türkçe kaynak (`tr`) ve bir veya daha fazla İngilizce karşılık (`gold_en` listesi) olmalı. MarianMT gibi başka bir modelden sonuç aktarmak için yukarıdaki JSONL biçimini kullanın. Her satırda isteğe bağlı olarak süreyi de (`ms`) verebilirsiniz. Sıra serbesttir. Eksik, fazla, yinelenen kimlik veya değişmiş kaynak metin karşılaştırmayı durdurur.
+
+**Yerel NLLB** için önce normal proje kurulumunu tamamlayın. Bu komut doğrudan `AIModelService` kullanır. Servisin mevcut 256 belirteç sınırını dikkate alın.
+
+```bash
+python -m benchmarks.compare nllb gold.json nllb.jsonl
+python -m benchmarks.compare score gold.json prolog.jsonl nllb.jsonl
+```
+
+**İsteğe bağlı uzak model** için Chat Completions destekleyen güvenilir bir HTTPS hizmetinin sürüm yolunu (`BASE_URL`), model kimliğini (`MODEL`) ve o hizmete ait `TRANSLATION_API_KEY` ortam değişkenini ayarlayın. Her Türkçe cümle ayrı gönderilir ve ücret doğabilir. Referans çeviriler gönderilmez. İstek sınırı veri kümesinden küçükse işlem başlamaz. Bu sınır para tutarını sınırlamaz.
+
+```bash
+python -m benchmarks.compare chat gold.json model.jsonl --base-url "$BASE_URL" --model "$MODEL" --max-requests 33
+python -m benchmarks.compare score gold.json prolog.jsonl model.jsonl
+```
+
+Her çalıştırma için yeni bir dosya adı seçin. Hata anında tamamlanan satırlar korunur, otomatik tekrar yapılmaz. Yeniden başlatmak aynı cümleler için tekrar ücret doğurabilir. Kaynak ve çevirileri içeren dosyaları depoya eklemeyin.
+
+Tabloda tüm küme için SacreBLEU (13a, etkin n-gram sırası) ve chrF, tüm süreler varsa medyan milisaniye gösterilir. Süre ilk yüklemeyi veya ağ gecikmesini içerebilir. Karşılaştırmayı yinelemek için veri SHA-256 değerini, model sürümünü, çalışma ortamını ve kayıtlı çıktıları saklayın. Yeniden çeviride sonuçlar değişebilir.
+
+---
+
 ## MongoDB Koleksiyonları
 
 `PrologDataLoader` aşağıdaki koleksiyonları Prolog fact'lerine dönüştürür:
